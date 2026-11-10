@@ -32,6 +32,8 @@ Igual que en `frase-a-imagen-gemini`: busca en `FRASES_DIR` un bloque con `conve
    > Crea una imagen que represente la frase: "<frase>" El autor de la frase es <autor>.
 
    Con este prompt ChatGPT pone la frase y el autor como texto destacado sobre una ilustración.
+
+   Para otra proporción desde el inicio, escríbela en el prompt ("Crea una imagen vertical en formato 9:16 que represente…"). Según la ayuda oficial de OpenAI, ChatGPT acepta cualquier proporción escrita así. En la web del usuario no hay selector antes de generar, solo Redimensionar después.
 3. La generación tarda **~40 segundos** (primero muestra "Thinking"). Espera en tramos de 10 s y toma una captura hasta que aparezca la imagen. Revisa que el texto no tenga faltas.
 
 ### 3. Redimensionar (opcional)
