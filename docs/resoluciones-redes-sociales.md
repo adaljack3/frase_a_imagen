@@ -43,6 +43,22 @@ Opcional: `16x9` a 1280 x 720 solo si la frase será miniatura de un video de Yo
 - **Shorts** (si la frase se convierte en video): 1080 x 1920 (9:16).
 - **Miniatura:** 1280 x 720 (16:9).
 
+## Proporciones disponibles en Gemini (generación de imágenes)
+
+Observado el 10 de noviembre de 2026 en el menú **Aspect ratio** de [gemini.google.com/images](https://gemini.google.com/images), en modo Pro. Gemini ofrece solo cinco proporciones:
+
+| Opción en Gemini | Orientación | Variante que cubre directamente |
+|---|---|---|
+| 1:1 | Cuadrada | `1x1` |
+| 9:16 | Vertical | `9x16` |
+| 3:4 | Vertical | `3x4` |
+| 4:3 | Horizontal | Ninguna (no se usa en las redes de este reporte) |
+| 16:9 | Horizontal | `16x9` opcional (miniatura de YouTube) |
+
+- **No existe 4:5.** La variante `4x5` (Facebook, Threads, LinkedIn) se obtiene recortando una imagen 3:4 (recorte vertical de ~6 %) o 9:16. Por eso conviene que el texto quede en la zona segura centrada.
+- Para la **imagen maestra** de la regla 1, la mejor opción en Gemini es **9:16**: es la más alta y de ella salen por recorte 3:4, 4:5 y 1:1. Si la frase es para el feed, **3:4** pierde menos resolución al recortar a 4:5 y 1:1.
+- El menú no muestra la resolución en píxeles; hay que comprobar el tamaño real de la imagen descargada antes de fijarlo en código.
+
 ## Reglas para diseñar una imagen que sirva en todas las variantes
 
 1. Generar una **imagen maestra** grande y vertical y derivar las variantes recortando y escalando, no regenerar por red.
