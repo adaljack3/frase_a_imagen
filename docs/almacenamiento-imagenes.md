@@ -95,7 +95,14 @@ Recomendación: **Firestore** como fuente de verdad. BigQuery solo más adelante
 
 El flujo (generar imagen, marcarla publicada en Instagram, luego en TikTok…) es de muchas actualizaciones pequeñas, que es justo lo que Firestore hace bien y BigQuery hace mal.
 
-Estado actual de las APIs en el proyecto (verificado el 2026-11-10): la API de **Datastore** está habilitada, la de **Firestore** no. Para usar Firestore hay que habilitar `firestore.googleapis.com` y crear la base `(default)` en `us-central1`. El modo de la base (Nativo o Datastore) no se puede cambiar después de guardar datos; se recomienda modo **Nativo**. Si ya existe una base en modo Datastore en el proyecto, el mismo esquema funciona con "kinds" en lugar de colecciones.
+Estado (2026-11-10): API de Firestore habilitada y base `(default)` creada en `us-central1`, modo **Nativo**, capa gratuita activa, protección contra borrado activada y sin recuperación a un punto en el tiempo (PITR), que tiene costo. El repo PublicaRedes no usaba Firestore y el proyecto no tenía ninguna base.
+
+Ya creado en la base:
+
+- Documento `config/formatos_por_red` con la tabla red → formato principal y alternativos, el tamaño de cada formato y el nombre del bucket.
+- Índice compuesto de grupo de colecciones en `publicaciones` (`red`, `estado`, `programada_para`) para consultar qué falta publicar en cada red.
+
+Autenticación local: credenciales por defecto de la aplicación (`gcloud auth application-default login`), sin llaves de cuenta de servicio. La configuración está en `.env` (excluido de Git); `.env.example` es la plantilla.
 
 ### Esquema propuesto
 
