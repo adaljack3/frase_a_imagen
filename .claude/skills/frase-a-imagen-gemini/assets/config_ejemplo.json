@@ -1,0 +1,23 @@
+{
+  "texto": "La persona que no desea leer no está en mejor posición que aquella que no sabe leer.",
+  "frase": {
+    "tipo": "literal",
+    "autor": "Zig Ziglar",
+    "obra": "Nos veremos en la cumbre",
+    "presentador": "Chris Olave",
+    "fuente": {
+      "archivo": "transcriptions/youtube/nos-veremos-en-la-cumbre/frases_nos_veremos_en_la_cumbre_zig_ziglar.md",
+      "parte": 2,
+      "minuto": "25:48",
+      "url": "https://www.youtube.com/watch?v=iyfJpUCXHKQ&t=1548s"
+    },
+    "destacada": true,
+    "etiquetas": ["lectura", "aprendizaje"]
+  },
+  "generador": {
+    "modelo": "Gemini app, Nano Banana (modo Pro)",
+    "prompt": "Crea una imagen que represente la frase: \"La persona que no desea leer no está en mejor posición que aquella que no sabe leer.\" El autor de la frase es Zig Ziglar.",
+    "aspecto": "predeterminado"
+  },
+  "prueba": false
+}
