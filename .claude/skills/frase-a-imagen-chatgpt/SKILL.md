@@ -18,6 +18,15 @@ Sin pedir proporción, ChatGPT entrega un **PNG vertical de 1122 x 1402 (4:5 exa
 3. **Descargas de Chrome sin diálogo.** En `chrome://settings/downloads`, la opción "Preguntar dónde guardar cada archivo antes de descargarlo" debe estar **desactivada**. Si está activa, sale una ventana de Windows que Claude no puede presionar.
 4. **gcloud con sesión iniciada**, **Python con Pillow** y el **`.env`** del repo (`GOOGLE_CLOUD_PROJECT_ID`, `GCS_BUCKET`, `GCS_PREFIJO_IMAGENES`, colecciones de Firestore). Lee el bucket del `.env`, no lo escribas a mano.
 
+## Si ChatGPT ya no deja generar imágenes, usa Gemini
+
+Señales: ChatGPT avisa que llegaste al límite de imágenes del plan (por ejemplo "límite", "limit", "vuelve a intentarlo más tarde"), responde solo con texto sin imagen, o se queda en "Thinking" más de 2 minutos. En ese caso:
+
+1. No reintentes en bucle: un solo reintento como máximo.
+2. Cambia a Gemini: lee `.claude/skills/frase-a-imagen-gemini/SKILL.md` y continúa desde su paso "Generar en Gemini", con la misma frase y el mismo prompt. Si necesitas formato vertical, elige 3:4 o 9:16 en "Aspect ratio" antes de enviar, porque Gemini entrega horizontal por defecto. En `config.json`, pon el `generador` de Gemini.
+3. Avísale al usuario en tu respuesta que se usó Gemini porque ChatGPT llegó a su límite.
+4. Si los dos servicios están agotados, detente y díselo al usuario. No uses otros generadores sin preguntar.
+
 ## Pasos
 
 ### 1. Elegir la frase
@@ -67,7 +76,11 @@ Con la imagen 4:5 por defecto, el script genera solo `4x5_1080x1350.jpg` y `3x4_
 
 **Solo si la verificación sale bien, borra las imágenes locales**: la copia de trabajo, las variantes y la descarga original de `--borrar-tambien`. Si algo falla, no borra nada. Con `--conservar-local` se conservan. Como las variantes locales se borran, revisa que el texto no se haya cortado en el `3x4` antes de subir: ejecuta primero con `--conservar-local` si tienes dudas, o mira la variante en el bucket.
 
-### 6. Contarle al usuario
+### 6. Cerrar las pestañas del navegador
+
+Al terminar, también si el flujo falló a medias, cierra con `tabs_close_mcp` cada pestaña que abriste en Chrome. Al cerrar la última, Chrome elimina el grupo de pestañas de la sesión. Confirma con `tabs_context_mcp` que el grupo ya no existe. No cierres pestañas que el usuario ya tenía abiertas. Toma las capturas que vayas a enviar antes de cerrar.
+
+### 7. Contarle al usuario
 
 Adjunta la variante `3x4` o una captura y resume en pocas líneas: la frase, el prompt, qué dibujó ChatGPT (y si el texto tiene faltas), el enlace `https://storage.cloud.google.com/<bucket>/imagenes/<imagen_id>/maestra.png` (solo se abre con su sesión de Google, porque el bucket es privado) y los IDs de Firestore.
 

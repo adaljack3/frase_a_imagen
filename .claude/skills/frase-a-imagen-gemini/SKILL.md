@@ -18,6 +18,15 @@ Flujo probado el 2026-11-10. Gemini genera la imagen en la cuenta de Google del 
 
 El esquema de Firestore está en `docs/diccionario-datos-firestore.md` y los tamaños por red en `docs/resoluciones-redes-sociales.md`. Si el diccionario cambió, relee el diccionario y ajusta el script antes de escribir.
 
+## Si Gemini ya no deja generar imágenes, usa ChatGPT
+
+Señales: Gemini muestra un aviso de límite o cuota (por ejemplo "limit", "límite", "try again later"), responde solo con texto sin imagen, o se queda generando más de 2 minutos. En ese caso:
+
+1. No reintentes en bucle: un solo reintento como máximo.
+2. Cambia a ChatGPT: lee `.claude/skills/frase-a-imagen-chatgpt/SKILL.md` y continúa desde su paso "Generar en ChatGPT", con la misma frase y el mismo prompt. En `config.json`, pon el `generador` de ChatGPT.
+3. Avísale al usuario en tu respuesta que se usó ChatGPT porque Gemini llegó a su límite.
+4. Si los dos servicios están agotados, detente y díselo al usuario. No uses otros generadores sin preguntar.
+
 ## Pasos
 
 ### 1. Elegir la frase
@@ -80,7 +89,11 @@ Antes de enviarle una captura al usuario, tómala del navegador; el archivo loca
 
 No crea documentos en `publicaciones` porque eso se hace al programar la publicación.
 
-### 5. Contarle al usuario
+### 5. Cerrar las pestañas del navegador
+
+Al terminar, también si el flujo falló a medias, cierra con `tabs_close_mcp` cada pestaña que abriste en Chrome. Al cerrar la última, Chrome elimina el grupo de pestañas de la sesión. Confirma con `tabs_context_mcp` que el grupo ya no existe. No cierres pestañas que el usuario ya tenía abiertas. Toma las capturas que vayas a enviar antes de cerrar.
+
+### 6. Contarle al usuario
 
 Adjunta la captura de la imagen y explica en pocas líneas: la frase, el prompt, qué dibujó Gemini (y si el texto tiene faltas), la carpeta del bucket, los IDs de Firestore y cualquier cosa que no se haya podido hacer. No cambies `convertida_a_imagen` en el archivo de frases salvo que el usuario lo pida.
 
