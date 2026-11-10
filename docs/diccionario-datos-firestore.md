@@ -57,6 +57,8 @@ ID del documento: `imagen_id`.
 |---|---|---|---|---|
 | `imagen_id` | string | Sí | ULID (único y ordenable por fecha). También es la carpeta en el bucket. | `01JCXK8Z5Q3T7V9M2N4P6R8S0A` |
 | `frase_id` | string | Sí | Frase que representa (referencia a `frases`). | `a1b2c3d4e5f6` |
+| `bucket` | string | Sí | Bucket donde está la imagen. | `publicaredes-youtube-0dr9-frase-imagenes` |
+| `ruta_bucket` | string | Sí | Carpeta completa de la imagen en el bucket; ahí están la maestra y todas las variantes. | `gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/` |
 | `estado` | string | Sí | `generada`, `aprobada` o `descartada`. Solo las `aprobada` se publican. | `aprobada` |
 | `generador` | map | Sí | Cómo se generó. | |
 | `generador.modelo` | string | Sí | Modelo usado. | `gemini-...` |
@@ -72,10 +74,31 @@ ID del documento: `imagen_id`.
 | `variantes.{formato}.mime` | string | No | Tipo de archivo. | `image/jpeg` |
 | `redes_pendientes` | array<string> | Sí | Redes donde aún falta publicar. Se quita la red al publicar. | `["tiktok", "youtube"]` |
 | `redes_publicadas` | array<string> | Sí | Redes donde ya se publicó. | `["instagram"]` |
+| `fechas_publicacion` | map<string, map> | Sí | Resumen por red de cuándo se programó y cuándo se publicó. Vacío `{}` al crear la imagen. | ver abajo |
+| `fechas_publicacion.{red}.programada_para` | timestamp | No | Fecha y hora planeada en esa red. | `2026-11-12T15:00:00Z` |
+| `fechas_publicacion.{red}.publicada` | timestamp | No | Fecha y hora real en que se publicó. | `2026-11-12T15:00:04Z` |
+| `fechas_publicacion.{red}.uri_publicada` | string | No | Ruta en el bucket de la variante que se publicó en esa red. | `gs://.../imagenes/01JC.../3x4_1080x1440.jpg` |
+| `fechas_publicacion.{red}.url` | string | No | Enlace a la publicación. | `https://www.instagram.com/p/...` |
 | `creada` | timestamp | Sí | Cuándo se generó. | `2026-11-10T07:35:00Z` |
 | `actualizada` | timestamp | Sí | Última modificación. | `2026-11-12T15:00:04Z` |
 
-`redes_pendientes` y `redes_publicadas` son un resumen de la subcolección `publicaciones`, para responder sin más consultas "¿qué imágenes faltan en TikTok?" (`array-contains`). Se actualizan en la misma transacción que la publicación.
+`redes_pendientes`, `redes_publicadas` y `fechas_publicacion` son un resumen de la subcolección `publicaciones`, para ver en un solo documento dónde está la imagen, dónde falta y cuándo se publicó en cada red. Se actualizan en la misma transacción que la publicación.
+
+Ejemplo de `fechas_publicacion`:
+
+```json
+{
+  "instagram": {
+    "programada_para": "2026-11-12T15:00:00Z",
+    "publicada": "2026-11-12T15:00:04Z",
+    "uri_publicada": "gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/3x4_1080x1440.jpg",
+    "url": "https://www.instagram.com/p/..."
+  },
+  "tiktok": { "programada_para": "2026-11-13T01:00:00Z" }
+}
+```
+
+Las fechas se guardan en UTC (así las maneja Firestore). Para mostrarlas se convierten a hora de Ciudad de México (`America/Mexico_City`, UTC-6): `2026-11-12T15:00:00Z` = 12 nov 2026, 09:00 en CDMX.
 
 ## Subcolección `imagenes/{imagen_id}/publicaciones`
 
@@ -85,6 +108,7 @@ ID del documento: nombre de la red. Se crea un documento por cada red a la que v
 |---|---|---|---|---|
 | `red` | string | Sí | `instagram`, `facebook`, `threads`, `linkedin`, `tiktok` o `youtube`. | `instagram` |
 | `formato` | string | Sí | Variante que se usa en esa red (de `config/formatos_por_red`). | `3x4` |
+| `uri` | string | Sí | Ruta en el bucket del archivo que se sube a esa red. | `gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JC.../3x4_1080x1440.jpg` |
 | `estado` | string | Sí | `pendiente`, `programada`, `publicada`, `fallida` u `omitida`. | `publicada` |
 | `texto_publicacion` | string | No | Texto que acompaña la imagen (pie, hashtags). | `#motivacion ...` |
 | `programada_para` | timestamp | No | Fecha y hora planeada. | `2026-11-12T15:00:00Z` |
@@ -129,6 +153,6 @@ Las consultas de un solo campo (por ejemplo `imagenes` donde `redes_pendientes` 
 ## Consultas típicas
 
 - **Qué falta publicar en TikTok:** grupo de colecciones `publicaciones` con `red == "tiktok"` y `estado == "pendiente"`, ordenado por `programada_para`.
-- **En qué redes ya se publicó una imagen y cuándo:** leer `imagenes/{imagen_id}/publicaciones`.
+- **En qué redes ya se publicó una imagen, cuándo y dónde está en el bucket:** leer `imagenes/{imagen_id}` (campos `ruta_bucket` y `fechas_publicacion`); el detalle completo está en `imagenes/{imagen_id}/publicaciones`.
 - **Imágenes de una frase:** `imagenes` con `frase_id == "a1b2c3d4e5f6"`.
 - **Si una frase ya existe antes de importarla:** leer `frases/{frase_id}`.
