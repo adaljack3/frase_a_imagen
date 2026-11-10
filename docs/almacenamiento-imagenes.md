@@ -6,7 +6,7 @@ Cómo se guardan las imágenes generadas a partir de frases, en qué resolucione
 
 | Dato | Valor |
 |---|---|
-| Bucket | `gs://publicaredes-youtube-0dr9-frase-imagenes` |
+| Bucket | `gs://publicaredes-media` |
 | Proyecto | `publicaredes-youtube-0dr9` |
 | Región | `us-central1` (misma que el resto del proyecto, sin costo de salida entre servicios) |
 | Clase | `STANDARD` |
@@ -16,8 +16,10 @@ Cómo se guardan las imágenes generadas a partir de frases, en qué resolucione
 Creado con:
 
 ```bash
-gcloud storage buckets create gs://publicaredes-youtube-0dr9-frase-imagenes --project=publicaredes-youtube-0dr9 --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets create gs://publicaredes-media --project=publicaredes-youtube-0dr9 --location=us-central1 --default-storage-class=STANDARD --uniform-bucket-level-access --public-access-prevention
 ```
+
+El bucket guarda todo el contenido a publicar, no solo imágenes: las imágenes van bajo `imagenes/{imagen_id}/` y los videos bajo `videos/{video_id}/`, con la misma lógica de una carpeta por pieza y un archivo por formato. Reemplazó al bucket `publicaredes-youtube-0dr9-frase-imagenes` (borrado el 2026-11-10), cuyo nombre incluía "youtube".
 
 Costo esperado: centavos al mes. Una imagen JPG de 1080 px pesa ~200-500 KB; mil imágenes con sus variantes caben en menos de 2 GB (~0.04 USD/mes en Standard).
 
@@ -68,7 +70,7 @@ Motivos:
 Estructura:
 
 ```
-gs://publicaredes-youtube-0dr9-frase-imagenes/
+gs://publicaredes-media/
   imagenes/{imagen_id}/maestra.png
   imagenes/{imagen_id}/4x5_1080x1350.jpg
   imagenes/{imagen_id}/3x4_1080x1440.jpg

@@ -6,7 +6,7 @@ Esquema de la base de metadatos de imágenes. El porqué del diseño está en [a
 |---|---|
 | Proyecto | `publicaredes-youtube-0dr9` |
 | Base | `(default)`, modo Nativo, `us-central1` |
-| Bucket de imágenes | `gs://publicaredes-youtube-0dr9-frase-imagenes` |
+| Bucket de imágenes | `gs://publicaredes-media` |
 
 ## Estructura
 
@@ -57,8 +57,8 @@ ID del documento: `imagen_id`.
 |---|---|---|---|---|
 | `imagen_id` | string | Sí | ULID (único y ordenable por fecha). También es la carpeta en el bucket. | `01JCXK8Z5Q3T7V9M2N4P6R8S0A` |
 | `frase_id` | string | Sí | Frase que representa (referencia a `frases`). | `a1b2c3d4e5f6` |
-| `bucket` | string | Sí | Bucket donde está la imagen. | `publicaredes-youtube-0dr9-frase-imagenes` |
-| `ruta_bucket` | string | Sí | Carpeta completa de la imagen en el bucket; ahí están la maestra y todas las variantes. | `gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/` |
+| `bucket` | string | Sí | Bucket donde está la imagen. | `publicaredes-media` |
+| `ruta_bucket` | string | Sí | Carpeta completa de la imagen en el bucket; ahí están la maestra y todas las variantes. | `gs://publicaredes-media/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/` |
 | `estado` | string | Sí | `generada`, `aprobada` o `descartada`. Solo las `aprobada` se publican. | `aprobada` |
 | `generador` | map | Sí | Cómo se generó. | |
 | `generador.modelo` | string | Sí | Modelo usado. | `gemini-...` |
@@ -91,7 +91,7 @@ Ejemplo de `fechas_publicacion`:
   "instagram": {
     "programada_para": "2026-11-12T15:00:00Z",
     "publicada": "2026-11-12T15:00:04Z",
-    "uri_publicada": "gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/3x4_1080x1440.jpg",
+    "uri_publicada": "gs://publicaredes-media/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/3x4_1080x1440.jpg",
     "url": "https://www.instagram.com/p/..."
   },
   "tiktok": { "programada_para": "2026-11-13T01:00:00Z" }
@@ -108,7 +108,7 @@ ID del documento: nombre de la red. Se crea un documento por cada red a la que v
 |---|---|---|---|---|
 | `red` | string | Sí | `instagram`, `facebook`, `threads`, `linkedin`, `tiktok` o `youtube`. | `instagram` |
 | `formato` | string | Sí | Variante que se usa en esa red (de `config/formatos_por_red`). | `3x4` |
-| `uri` | string | Sí | Ruta en el bucket del archivo que se sube a esa red. | `gs://publicaredes-youtube-0dr9-frase-imagenes/imagenes/01JC.../3x4_1080x1440.jpg` |
+| `uri` | string | Sí | Ruta en el bucket del archivo que se sube a esa red. | `gs://publicaredes-media/imagenes/01JC.../3x4_1080x1440.jpg` |
 | `estado` | string | Sí | `pendiente`, `programada`, `publicada`, `fallida` u `omitida`. | `publicada` |
 | `texto_publicacion` | string | No | Texto que acompaña la imagen (pie, hashtags). | `#motivacion ...` |
 | `programada_para` | timestamp | No | Fecha y hora planeada. | `2026-11-12T15:00:00Z` |
