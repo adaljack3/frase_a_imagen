@@ -106,6 +106,8 @@ Autenticación local: credenciales por defecto de la aplicación (`gcloud auth a
 
 ### Esquema propuesto
 
+El diccionario de datos completo, con tipos, valores permitidos e índices, está en [diccionario-datos-firestore.md](diccionario-datos-firestore.md).
+
 Colección `frases` (documento = `frase_id`):
 
 ```json
