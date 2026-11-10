@@ -77,6 +77,21 @@ Observado el 10 de noviembre de 2026 en [chatgpt.com](https://chatgpt.com/) (cue
 - Redimensionar no recorta: crea una **imagen nueva** en la misma conversación, con la composición y el texto reacomodados (según la vista previa de la versión 9:16). Por eso sirve para obtener `9x16` sin perder la frase, que con un recorte de la 4:5 quedaría cortada. Cada versión hay que revisarla por separado, porque el texto se vuelve a dibujar y puede tener faltas.
 - La descarga está en el visor de la imagen (botón **Descargar**). El archivo se llama como el título de la imagen, por ejemplo `Superar hoy, conquistar mañana.png`.
 
+## Qué pedir al generador según la red
+
+Cruce de las tablas anteriores: qué proporción elegir en ChatGPT o Gemini para obtener cada variante sin cortar la frase.
+
+| Red y uso | Variante | En ChatGPT | En Gemini |
+|---|---|---|---|
+| Facebook (feed), Threads, LinkedIn | `4x5` | Sin redimensionar (sale 4:5 exacto) | 3:4 y recortar a 4:5 (~6 %) |
+| Instagram (feed y perfil) | `3x4` | Sin redimensionar y recortar a 3:4 (~6 %), o Retrato 3:4 | 3:4 |
+| Historias de Instagram y Facebook, Reels, TikTok foto, YouTube Shorts | `9x16` | Redimensionar → Historia 9:16 | 9:16 |
+| YouTube comunidad; LinkedIn y Facebook cuadrado | `1x1` | Redimensionar → Cuadrado 1:1 | 1:1 |
+| Miniatura de YouTube (opcional) | `16x9` | Redimensionar → Panorámica 16:9 | 16:9 (o la imagen por defecto) |
+| — | — | Horizontal 4:3: no se usa | 4:3: no se usa |
+
+**Juego mínimo por frase:** con ChatGPT bastan **tres imágenes**: la de por defecto (cubre `4x5` y `3x4`), Historia 9:16 (`9x16`) y Cuadrado 1:1 (`1x1`). Con eso se cubren las seis redes. Cada una se sube como imagen aparte de la misma frase (mismo `frase_id`, distinto `imagen_id`), porque al redimensionar se regenera la imagen y no es un recorte de la maestra. Con Gemini son las mismas tres, pidiendo 3:4, 9:16 y 1:1.
+
 ## Reglas para diseñar una imagen que sirva en todas las variantes
 
 1. Generar una **imagen maestra** grande y vertical y derivar las variantes recortando y escalando, no regenerar por red.
