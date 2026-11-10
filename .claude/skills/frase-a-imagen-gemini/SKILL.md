@@ -1,6 +1,6 @@
 ---
 name: frase-a-imagen-gemini
-description: Convierte una frase del proyecto Audio_download_and_transcription en una imagen con Gemini (gemini.google.com/images) usando Claude in Chrome, la descarga, la sube al bucket de medios con sus variantes y guarda la frase y la imagen en Firestore. Úsala siempre que el usuario pida generar, crear o hacer una imagen de una frase, pasar frases a imágenes, "repetir el experimento" con Gemini, subir una imagen de frase al bucket o registrarla en Firestore, aunque no mencione Gemini, el bucket ni Firestore por nombre.
+description: Convierte una frase del proyecto Audio_download_and_transcription en una imagen con Gemini (gemini.google.com/images) usando Claude in Chrome, la descarga, la sube al bucket de medios con sus variantes y guarda la frase y la imagen en Firestore. Úsala siempre que el usuario pida generar, crear o hacer una imagen de una frase, pasar frases a imágenes, "repetir el experimento" con Gemini, subir una imagen de frase al bucket o registrarla en Firestore, aunque no mencione el bucket ni Firestore por nombre. Si el usuario pide ChatGPT, usa frase-a-imagen-chatgpt.
 ---
 
 # Frase → imagen con Gemini → bucket → Firestore

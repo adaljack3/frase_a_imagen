@@ -58,6 +58,24 @@ Observado el 10 de noviembre de 2026 en el menú **Aspect ratio** de [gemini.goo
 - **No existe 4:5.** La variante `4x5` (Facebook, Threads, LinkedIn) se obtiene recortando una imagen 3:4 (recorte vertical de ~6 %) o 9:16. Por eso conviene que el texto quede en la zona segura centrada.
 - Para la **imagen maestra** de la regla 1, la mejor opción en Gemini es **9:16**: es la más alta y de ella salen por recorte 3:4, 4:5 y 1:1. Si la frase es para el feed, **3:4** pierde menos resolución al recortar a 4:5 y 1:1.
 - El menú no muestra la resolución en píxeles; hay que comprobar el tamaño real de la imagen descargada antes de fijarlo en código.
+- Sin elegir proporción, Gemini entregó imágenes horizontales JPEG de 2752 x 1536 (~16:9).
+
+## Proporciones disponibles en ChatGPT (generación de imágenes)
+
+Observado el 10 de noviembre de 2026 en [chatgpt.com](https://chatgpt.com/) (cuenta Plus). Al abrir una imagen generada aparece una barra con **Editar, Comentar, Quitar fondo, Borrar y Redimensionar**. El menú **Redimensionar** ofrece:
+
+| Opción en ChatGPT | Proporción | Variante que cubre directamente |
+|---|---|---|
+| Cuadrado | 1:1 | `1x1` |
+| Retrato | 3:4 | `3x4` |
+| Historia | 9:16 | `9x16` |
+| Horizontal | 4:3 | Ninguna |
+| Panorámica | 16:9 | `16x9` opcional (miniatura de YouTube) |
+
+- Son las mismas cinco proporciones que Gemini, con nombre. **Tampoco hay 4:5** en el menú.
+- Pero **sin redimensionar**, ChatGPT entregó un PNG vertical de **1122 x 1402, exactamente 4:5**. De esa imagen salen sin cortar texto la variante `4x5` (sin recorte) y la `3x4` (recorte lateral de ~6 %). Para Facebook, Threads, LinkedIn e Instagram feed, conviene usar la imagen tal como sale.
+- Redimensionar no recorta: crea una **imagen nueva** en la misma conversación, con la composición y el texto reacomodados (según la vista previa de la versión 9:16). Por eso sirve para obtener `9x16` sin perder la frase, que con un recorte de la 4:5 quedaría cortada. Cada versión hay que revisarla por separado, porque el texto se vuelve a dibujar y puede tener faltas.
+- La descarga está en el visor de la imagen (botón **Descargar**). El archivo se llama como el título de la imagen, por ejemplo `Superar hoy, conquistar mañana.png`.
 
 ## Reglas para diseñar una imagen que sirva en todas las variantes
 
