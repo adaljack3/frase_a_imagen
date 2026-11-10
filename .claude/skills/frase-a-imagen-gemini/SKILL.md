@@ -65,7 +65,7 @@ Elige una con `convertida_a_imagen: no` que no se haya usado en esta sesión, sa
 Escribe un `config.json` como `assets/config_ejemplo.json`, con la frase, la fuente y el `generador` (el modelo "Gemini app, Nano Banana (modo Pro)", el prompt exacto y el aspecto elegido). Pon `"prueba": true` si es una prueba, para poder encontrarla y borrarla después. Luego, desde la raíz del repo:
 
 ```bash
-python -I .claude/skills/frase-a-imagen-gemini/scripts/subir_imagen.py <imagen> <config.json> --env .env
+python -I .claude/skills/frase-a-imagen-gemini/scripts/subir_imagen.py <copia_de_trabajo> <config.json> --env .env --borrar-tambien "<archivo en Descargas>"
 ```
 
 El script:
@@ -73,7 +73,10 @@ El script:
 - sube la original como `imagenes/{imagen_id}/maestra.<ext>` y las variantes que se pueden sacar recortando como máximo un 10 % (por ejemplo, de una 16:9 sale solo `16x9_1280x720.jpg`). Con `--variantes 9x16,3x4,4x5,1x1` puedes forzar otras, pero un recorte grande puede cortar el texto de la frase, así que revisa el resultado;
 - pone en cada archivo los metadatos `frase_id`, `imagen_id` y `formato`;
 - escribe `frases/{frase_id}` sin cambiar `creada` si la frase ya existía, e `imagenes/{imagen_id}` con `bucket`, `ruta_bucket`, `generador`, `maestra`, `variantes`, `estado: generada`, `redes_pendientes`, `redes_publicadas` y `fechas_publicacion: {}`;
-- relee el documento y lista la carpeta del bucket para verificar.
+- verifica que el documento exista y que cada archivo esté en el bucket con el mismo tamaño;
+- **solo si la verificación sale bien, borra las imágenes locales**: la copia de trabajo, la carpeta de variantes y la descarga original de `--borrar-tambien`. Así no se acumulan imágenes en Descargas. Si algo falla, no borra nada, y la imagen sigue en tu equipo para reintentar. Con `--conservar-local` no borra nada (por ejemplo, si el usuario quiere quedarse con una copia).
+
+Antes de enviarle una captura al usuario, tómala del navegador; el archivo local ya no existirá.
 
 No crea documentos en `publicaciones` porque eso se hace al programar la publicación.
 

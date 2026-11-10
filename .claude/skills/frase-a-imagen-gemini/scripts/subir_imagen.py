@@ -2,14 +2,19 @@
 
 Uso:
     python -I subir_imagen.py <imagen> <config.json> [--env <ruta/.env>] [--variantes 16x9,1x1]
+                              [--borrar-tambien <ruta> ...] [--conservar-local]
 
 - Lee proyecto, bucket, prefijo y colecciones del .env del repo (no hay nombres fijos aquí).
 - Sube la imagen original como `maestra.<ext>` y las variantes que salen recortando poco.
 - Escribe `frases/{frase_id}` (sin pisar `creada` si ya existía) e `imagenes/{imagen_id}`.
+- Verifica que cada archivo esté en el bucket con el mismo tamaño y que el documento exista.
+- Solo si la verificación sale bien, borra los archivos locales: <imagen>, la carpeta de
+  variantes y cada ruta de --borrar-tambien (por ejemplo, la descarga original en Descargas).
+  Con --conservar-local no borra nada.
 - Autenticación: `gcloud auth print-access-token` (la sesión de gcloud del usuario).
 Imprime al final un JSON con frase_id, imagen_id y la carpeta del bucket.
 """
-import argparse, hashlib, json, os, random, re, subprocess, sys, time, unicodedata
+import argparse, hashlib, json, os, random, re, shutil, subprocess, sys, time, unicodedata
 import urllib.error, urllib.request
 from datetime import datetime, timezone
 from PIL import Image
@@ -105,6 +110,10 @@ def main():
     p.add_argument("imagen"); p.add_argument("config")
     p.add_argument("--env", default=".env")
     p.add_argument("--variantes", help="Lista separada por comas; por defecto, las que recortan <= 10 %")
+    p.add_argument("--borrar-tambien", action="append", default=[], metavar="RUTA",
+                   help="Otro archivo local a borrar tras verificar (p. ej. la descarga original)")
+    p.add_argument("--conservar-local", action="store_true",
+                   help="No borrar los archivos locales después de subir")
     a = p.parse_args()
 
     env = leer_env(a.env)
@@ -140,6 +149,7 @@ def main():
         local = os.path.join(trabajo, f"{f}_{fw}x{fh}.jpg")
         recortar(im, fw, fh).save(local, "JPEG", quality=90)
         subir.append((f, local, os.path.basename(local), fw, fh, "image/jpeg"))
+    im.close()  # en Windows, un archivo abierto no se puede borrar después
 
     info = {}
     for formato, local, nombre, aw, ah, mime in subir:
@@ -175,12 +185,32 @@ def main():
     fs.escribir(f"{col_frases}/{fid}", frase)
     fs.escribir(f"{col_imagenes}/{iid}", imagen)
 
-    # Verificación: leer de vuelta.
-    assert fs.leer(f"{col_imagenes}/{iid}"), "El documento de la imagen no se encontró al releerlo"
-    listado = gcloud("storage", "ls", carpeta)
+    # Verificación: el documento existe y cada archivo está en el bucket con el mismo tamaño.
+    if not fs.leer(f"{col_imagenes}/{iid}"):
+        raise SystemExit("El documento de la imagen no se encontró al releerlo; no se borra nada local")
+    listado = gcloud("storage", "ls", "-l", carpeta)
     print(listado)
+    en_bucket = {}
+    for linea in listado.splitlines():
+        partes = linea.split()
+        if len(partes) == 3 and partes[2].startswith("gs://"):
+            en_bucket[partes[2]] = int(partes[0])
+    faltan = [d["uri"] for d in info.values() if en_bucket.get(d["uri"]) != d["bytes"]]
+    if faltan:
+        raise SystemExit(f"Verificación fallida, no se borra nada local. Revisar: {faltan}")
+
+    borrados = []
+    if not a.conservar_local:
+        for ruta in [a.imagen, *a.borrar_tambien]:
+            if os.path.isfile(ruta):
+                os.remove(ruta)
+                borrados.append(ruta)
+        shutil.rmtree(trabajo, ignore_errors=True)
+        borrados.append(trabajo)
+
     print(json.dumps({"frase_id": fid, "imagen_id": iid, "carpeta": carpeta,
-                      "variantes": list(imagen["variantes"])}, ensure_ascii=False))
+                      "variantes": list(imagen["variantes"]), "borrados_local": borrados},
+                     ensure_ascii=False))
 
 
 if __name__ == "__main__":

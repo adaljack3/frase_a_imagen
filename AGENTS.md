@@ -32,7 +32,7 @@ Las skills están escritas para Claude Code. Las equivalencias son:
   python -I .claude/skills/frase-a-imagen-gemini/scripts/subir_imagen.py <imagen> <config.json> --env .env
   ```
 
-  El formato de `config.json` está en `.claude/skills/frase-a-imagen-gemini/assets/config_ejemplo.json`.
+  El formato de `config.json` está en `.claude/skills/frase-a-imagen-gemini/assets/config_ejemplo.json`. Agrega `--borrar-tambien "<archivo en Descargas>"`: cuando la subida se verifica (documento en Firestore y cada archivo en el bucket con el mismo tamaño), el script borra las imágenes locales (la copia, las variantes y la descarga). Si la verificación falla, no borra nada. `--conservar-local` evita el borrado.
 
 ## Reglas del proyecto
 

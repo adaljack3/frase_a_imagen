@@ -60,10 +60,12 @@ Haz clic en la imagen para abrir el visor. La barra inferior tiene **Editar, Com
 Escribe un `config.json` como `.claude/skills/frase-a-imagen-gemini/assets/config_ejemplo.json`, con `generador.modelo` = `"ChatGPT (cuenta Plus), generación de imágenes integrada"`, el prompt exacto y `aspecto` (`"predeterminado"` o el que elegiste al redimensionar). Pon `"prueba": true` si es una prueba. Desde la raíz del repo:
 
 ```bash
-python -I .claude/skills/frase-a-imagen-gemini/scripts/subir_imagen.py <imagen> <config.json> --env .env
+python -I .claude/skills/frase-a-imagen-gemini/scripts/subir_imagen.py <copia_de_trabajo> <config.json> --env .env --borrar-tambien "<archivo en Descargas>"
 ```
 
-Con la imagen 4:5 por defecto, el script genera solo `4x5_1080x1350.jpg` y `3x4_1080x1440.jpg`, porque recortan como máximo un 10 %, y sube la original como `maestra.png`. Escribe `frases/{frase_id}` e `imagenes/{imagen_id}` según `docs/diccionario-datos-firestore.md` y vuelve a leerlos para verificar. Abre el `3x4` para confirmar que el texto no se cortó.
+Con la imagen 4:5 por defecto, el script genera solo `4x5_1080x1350.jpg` y `3x4_1080x1440.jpg`, porque recortan como máximo un 10 %, y sube la original como `maestra.png`. Escribe `frases/{frase_id}` e `imagenes/{imagen_id}` según `docs/diccionario-datos-firestore.md` y verifica que el documento exista y que cada archivo esté en el bucket con el mismo tamaño.
+
+**Solo si la verificación sale bien, borra las imágenes locales**: la copia de trabajo, las variantes y la descarga original de `--borrar-tambien`. Si algo falla, no borra nada. Con `--conservar-local` se conservan. Como las variantes locales se borran, revisa que el texto no se haya cortado en el `3x4` antes de subir: ejecuta primero con `--conservar-local` si tienes dudas, o mira la variante en el bucket.
 
 ### 6. Contarle al usuario
 
