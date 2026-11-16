@@ -16,7 +16,7 @@
   },
   "generador": {
     "modelo": "Gemini app, Nano Banana (modo Pro)",
-    "prompt": "Crea una imagen que represente la frase: \"La persona que no desea leer no está en mejor posición que aquella que no sabe leer.\" El autor de la frase es Zig Ziglar.",
+    "prompt": "Crea una imagen que represente la frase: \"La persona que no desea leer no está en mejor posición que aquella que no sabe leer.\"",
     "aspecto": "predeterminado"
   },
   "prueba": false

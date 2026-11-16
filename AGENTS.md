@@ -20,6 +20,8 @@ Según la tarea, lee estos archivos completos y sigue sus pasos como si fueran i
 
 Si el usuario no dice qué generador usar, pregúntale o usa ChatGPT: entrega 4:5 vertical por defecto, que sirve directo para Facebook, Threads, LinkedIn e Instagram.
 
+**Lotes de varias imágenes:** alterna de plataforma en cada imagen nueva (una en ChatGPT, la siguiente en Gemini) y abre un chat nuevo para cada una, porque en el mismo chat las imágenes salen muy parecidas. Solo reutiliza el mismo chat y la misma plataforma para redimensionar una imagen ya generada. No pongas el autor en el prompt; el autor solo va en Firestore.
+
 **Si un generador ya no deja crear imágenes** (aviso de límite, respuesta sin imagen o más de 2 minutos generando), cambia al otro: de Gemini a ChatGPT o de ChatGPT a Gemini. Usa la misma frase y el mismo prompt, ajusta el `generador` en `config.json` y avísale al usuario del cambio. Haz un solo reintento antes de cambiar. Si los dos están agotados, detente y avisa.
 
 **Al terminar, cierra las pestañas y grupos de pestañas que abriste en el navegador**, también si el flujo falló a medias. No cierres las que el usuario ya tenía abiertas.
