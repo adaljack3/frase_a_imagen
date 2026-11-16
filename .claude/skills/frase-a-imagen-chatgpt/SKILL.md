@@ -11,6 +11,8 @@ Flujo probado el 2026-11-10 con la cuenta Plus del usuario. Es el mismo flujo qu
 
 Sin pedir proporción, ChatGPT entrega un **PNG vertical de 1122 x 1402 (4:5 exacto)**. De ahí salen sin cortar el texto la variante `4x5` (Facebook, Threads, LinkedIn) y la `3x4` (Instagram). Gemini entrega horizontal por defecto. El detalle está en `docs/resoluciones-redes-sociales.md`.
 
+El diagrama de todo el flujo está en `docs/flujo.md`. **Si cambias esta skill, el script o los documentos de forma que cambie el flujo, actualiza también ese diagrama en el mismo cambio.**
+
 ## Requisitos
 
 1. **Claude in Chrome instalado y conectado** (`mcp__claude-in-chrome__*`). El control de pantalla no sirve: con navegadores solo permite ver, no hacer clic.

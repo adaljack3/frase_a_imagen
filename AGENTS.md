@@ -17,6 +17,7 @@ Según la tarea, lee estos archivos completos y sigue sus pasos como si fueran i
 | Qué proporción pedir según la red y qué ofrece cada generador | `docs/resoluciones-redes-sociales.md` |
 | Bucket, nombres de archivo y variantes | `docs/almacenamiento-imagenes.md` |
 | Campos de Firestore (`frases`, `imagenes`, `publicaciones`, `config`) | `docs/diccionario-datos-firestore.md` |
+| Diagrama del flujo completo (frase → generador → bucket → Firestore → limpieza) | `docs/flujo.md` |
 
 Si el usuario no dice qué generador usar, pregúntale o usa ChatGPT: entrega 4:5 vertical por defecto, que sirve directo para Facebook, Threads, LinkedIn e Instagram.
 
@@ -47,4 +48,5 @@ Las skills están escritas para Claude Code. Las equivalencias son:
 - **Acciones que no se deshacen:** pide confirmación antes de borrar el historial o la memoria de Gemini o ChatGPT, objetos del bucket o documentos de Firestore. "Limpiar la memoria" entre imágenes significa abrir un **chat nuevo**, no borrar nada.
 - **Revisa el texto** de cada imagen generada; los generadores a veces escriben mal alguna palabra. No marques `convertida_a_imagen` en los archivos de frases salvo que el usuario lo pida.
 - **Git:** trabaja en la rama que te indiquen; no subas a `main` ni crees PR sin que el usuario lo pida. Varios agentes pueden compartir esta carpeta: no cambies de rama ni descartes cambios ajenos sin confirmar.
+- **Diagrama del flujo:** si cambias cualquier paso del flujo (generador, cambio por límite, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, verificación, borrado local o cierre de pestañas), actualiza `docs/flujo.md` en el mismo commit o PR, incluida su línea "Última revisión". Un cambio en una skill, en `subir_imagen.py` o en `docs/` que altere el flujo no está terminado hasta que el diagrama lo refleje.
 - **Idioma:** documentación, mensajes de commit y respuestas al usuario, en español.
