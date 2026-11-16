@@ -113,13 +113,13 @@ Cada imagen regenerada (por ejemplo con Redimensionar) es una imagen aparte: mis
 
 ```mermaid
 flowchart LR
-    subgraph GCS ["Bucket gs://GCS_BUCKET (hoy publicaredes-media)"]
+    subgraph GCS ["Bucket (GCS_BUCKET)"]
         direction TB
         M["imagenes/{imagen_id}/maestra.png|jpg"]
         VV["imagenes/{imagen_id}/4x5_1080x1350.jpg<br/>3x4_1080x1440.jpg · 1x1 · 9x16 · 16x9"]
     end
 
-    subgraph FS ["Firestore (default) · publicaredes-youtube-0dr9"]
+    subgraph FS ["Firestore"]
         direction TB
         F["frases/{frase_id}<br/>texto, autor, obra, fuente, tipo, creada"]
         I["imagenes/{imagen_id}<br/>frase_id, bucket, ruta_bucket, estado,<br/>generador, maestra, variantes,<br/>redes_pendientes, redes_publicadas, fechas_publicacion"]
@@ -136,6 +136,7 @@ flowchart LR
 ```
 
 - `subir_imagen.py` escribe `frases` e `imagenes`. **No** crea documentos en `publicaciones`: se crean al programar la publicación, con estado `pendiente` → `programada` → `publicada` (o `fallida` / `omitida`).
+- El bucket hoy es `gs://publicaredes-media` y la base de Firestore es `(default)` en el proyecto `publicaredes-youtube-0dr9`.
 - El nombre del bucket se lee siempre de `GCS_BUCKET` en `.env`; ya cambió una vez (antes era `publicaredes-youtube-0dr9-frase-imagenes`, borrado el 2026-11-10).
 - Campos y tipos completos en [diccionario-datos-firestore.md](diccionario-datos-firestore.md); bucket y nombres de archivo en [almacenamiento-imagenes.md](almacenamiento-imagenes.md).
 
