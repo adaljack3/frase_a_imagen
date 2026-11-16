@@ -4,7 +4,7 @@ Cómo se convierte una frase en una imagen publicada: desde el archivo de frases
 
 > **Regla:** si cambia cualquier paso del flujo (generador, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, borrado local, cierre de pestañas, etc.), **actualiza este diagrama en el mismo cambio**. Ver [Mantener el diagrama al día](#mantener-el-diagrama-al-día).
 
-Última revisión: 2026-11-16, con base en `cf554d3` (cambio Gemini ⇄ ChatGPT al llegar al límite y cierre de pestañas).
+Última revisión: 2026-11-16, navegador según el agente: Claude in Chrome con Claude Code, plugin de ChatGPT con Codex.
 
 ## Vista general
 
@@ -18,16 +18,16 @@ flowchart TD
     E -- "Gemini (o el usuario lo pide)" --> G1
     E -- "ChatGPT (por defecto, 4:5)" --> C1
 
-    subgraph GEM [Gemini · gemini.google.com/images]
-        G1[Abrir pestaña nueva con Claude in Chrome<br/>chat nuevo = limpiar memoria] --> G2[Elegir Aspect ratio si hace falta<br/>1:1, 9:16, 3:4, 4:3, 16:9 · sin 4:5]
+    subgraph GEM [Gemini]
+        G1["Abrir pestaña nueva en Chrome<br/>Claude Code: Claude in Chrome<br/>Codex: plugin de ChatGPT<br/>chat nuevo = limpiar memoria"] --> G2[Elegir Aspect ratio si hace falta<br/>1:1, 9:16, 3:4, 4:3, 16:9 · sin 4:5]
         G2 --> G3[Escribir prompt y Enter<br/>esperar ~20 s]
         G3 --> G4{¿Generó imagen?}
         G4 -- Sí --> G5[Revisar texto en captura]
         G5 --> G6[Download full size image]
     end
 
-    subgraph GPT [ChatGPT · chatgpt.com]
-        C1[Abrir pestaña nueva con Claude in Chrome<br/>chat nuevo] --> C2[Escribir prompt y Enter<br/>proporción en el prompt si no es 4:5]
+    subgraph GPT [ChatGPT]
+        C1["Abrir pestaña nueva en Chrome<br/>Claude Code: Claude in Chrome<br/>Codex: plugin de ChatGPT<br/>chat nuevo"] --> C2[Escribir prompt y Enter<br/>proporción en el prompt si no es 4:5]
         C2 --> C3[Esperar ~40 s · Thinking]
         C3 --> C4{¿Generó imagen?}
         C4 -- Sí --> C5[Revisar texto en captura<br/>Redimensionar opcional: 1:1, 3:4, 9:16]
@@ -51,7 +51,7 @@ flowchart TD
     CFG --> S[[subir_imagen.py]]
 
     S --> P1
-    subgraph SCRIPT [scripts/subir_imagen.py]
+    subgraph SCRIPT [subir_imagen.py]
         P1[Calcular frase_id = 12 hex de SHA-256<br/>e imagen_id = ULID] --> P2["Recortar y escalar variantes<br/>solo las que pierden ≤ 10 %<br/>o las de --variantes · JPG calidad 90"]
         P2 --> P3[gcloud storage cp a<br/>gs://GCS_BUCKET/imagenes/imagen_id/<br/>maestra.ext + variantes<br/>metadatos: frase_id, imagen_id, formato]
         P3 --> P4[Firestore REST:<br/>frases/frase_id · conserva creada si ya existía<br/>imagenes/imagen_id · estado generada]
@@ -66,7 +66,7 @@ flowchart TD
     P8 --> T
     P9 --> T
     STOP --> T
-    T[Cerrar pestañas propias con tabs_close_mcp<br/>y confirmar que el grupo desapareció<br/>también si el flujo falló] --> U([Contar al usuario: frase, prompt, captura,<br/>carpeta del bucket, IDs de Firestore y cambios de generador])
+    T["Cerrar las pestañas que se abrieron<br/>con Claude in Chrome o el plugin de ChatGPT<br/>y confirmar que el grupo desapareció<br/>también si el flujo falló"] --> U([Contar al usuario: frase, prompt, captura,<br/>carpeta del bucket, IDs de Firestore y cambios de generador])
 ```
 
 ## Proporción y variantes por red
