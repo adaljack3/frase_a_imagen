@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101521">
+  <meta name="description" content="Explorador local de imágenes generadas y sus metadatos.">
+  <title>Archivo visual · Frase a imagen</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="brand" aria-label="Frase a imagen">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-name">frase<span>a</span>imagen</span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-section">Archivo visual</span>
+      </div>
+      <div class="header-actions">
+        <span class="private-badge"><span class="private-dot" aria-hidden="true"></span>Vista local · solo lectura</span>
+        <button class="icon-button" id="recargar" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> BIBLIOTECA CREATIVA</div>
+          <h1 id="hero-title">Tus ideas, <em>en imágenes.</em></h1>
+          <p>Explora cada creación, su frase de origen y las versiones listas para publicar.</p>
+        </div>
+        <div class="hero-stats" aria-label="Resumen del catálogo">
+          <div class="stat"><strong id="stat-imagenes">—</strong><span>imágenes</span></div>
+          <div class="stat"><strong id="stat-frases">—</strong><span>frases</span></div>
+          <div class="stat"><strong id="stat-variantes">—</strong><span>variantes</span></div>
+        </div>
+        <div class="hero-glow" aria-hidden="true"></div>
+      </section>
+
+      <section class="library" aria-labelledby="library-title">
+        <div class="section-heading">
+          <div>
+            <p class="section-kicker">COLECCIÓN</p>
+            <h2 id="library-title">Todas las imágenes <span id="total-etiqueta"></span></h2>
+          </div>
+          <p id="actualizacion" class="updated-at"></p>
+        </div>
+
+        <div class="toolbar" role="search">
+          <label class="search-field" for="busqueda">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>
+            <input id="busqueda" type="search" placeholder="Buscar frase, autor, modelo o ID" autocomplete="off">
+            <span class="search-shortcut" aria-hidden="true">/</span>
+          </label>
+          <div class="filter-row">
+            <label class="select-wrap"><span class="sr-only">Filtrar por estado</span><select id="filtro-estado"><option value="">Todos los estados</option></select></label>
+            <label class="select-wrap"><span class="sr-only">Filtrar por modelo</span><select id="filtro-modelo"><option value="">Todos los modelos</option></select></label>
+            <label class="select-wrap"><span class="sr-only">Filtrar por formato</span><select id="filtro-formato"><option value="">Todos los formatos</option></select></label>
+            <label class="select-wrap"><span class="sr-only">Filtrar por red</span><select id="filtro-red"><option value="">Todas las redes</option></select></label>
+            <label class="select-wrap order-select"><span class="sr-only">Ordenar imágenes</span><select id="orden"><option value="recientes">Más recientes</option><option value="antiguas">Más antiguas</option></select></label>
+          </div>
+        </div>
+
+        <div class="results-line"><p id="resultados" role="status" aria-live="polite">Cargando catálogo…</p><button id="limpiar" class="text-button" type="button" hidden>Limpiar filtros</button></div>
+        <div id="aviso" class="notice" role="alert" hidden></div>
+        <div id="galeria" class="gallery" aria-live="polite"></div>
+        <div id="vacio" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">✦</div>
+          <h3>No hay imágenes que coincidan</h3>
+          <p>Prueba otra palabra o cambia los filtros para ampliar la búsqueda.</p>
+          <button id="vacio-limpiar" class="secondary-button" type="button">Ver toda la colección</button>
+        </div>
+        <div class="load-more-wrap"><button id="mostrar-mas" class="secondary-button" type="button" hidden>Mostrar más imágenes</button></div>
+      </section>
+    </main>
+
+    <footer class="site-footer"><span>Frase a imagen</span><span>Archivo privado en tu equipo</span></footer>
+  </div>
+
+  <dialog id="detalle" aria-labelledby="detalle-titulo">
+    <div class="detail-shell">
+      <header class="detail-header">
+        <div><span class="detail-overline">DETALLE DE IMAGEN</span><h2 id="detalle-titulo">Explorar imagen</h2></div>
+        <button class="icon-button close-button" id="cerrar-detalle" type="button" aria-label="Cerrar detalle" title="Cerrar detalle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5 19 19M19 5 5 19"/></svg></button>
+      </header>
+      <div id="detalle-contenido" class="detail-content"></div>
+    </div>
+  </dialog>
+</body>
+</html>
