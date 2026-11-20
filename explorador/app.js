@@ -287,8 +287,21 @@ function aplicarLocal(cambios) {
   if (state.detalle && $("#detalle").open && cambios.has(idDe(state.detalle))) dibujarEstadoDetalle(state.detalle);
 }
 
+// Las versiones de una frase (4:5, 9:16, etc.) son imágenes distintas con el mismo frase_id;
+// aprobar o regresar una cambia todas, para que la frase quede con un solo estado.
+function conVersiones(ids) {
+  const frases = new Set();
+  ids.forEach((id) => {
+    const imagen = state.imagenes.find((i) => idDe(i) === id) || (state.detalle && idDe(state.detalle) === id ? state.detalle : null);
+    if (imagen && imagen.frase_id) frases.add(imagen.frase_id);
+  });
+  const hermanas = state.imagenes.filter((i) => frases.has(i.frase_id)).map(idDe);
+  return [...new Set([...ids, ...hermanas])];
+}
+
 async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
   if (state.guardando) return;
+  if (!esDeshacer) ids = conVersiones(ids);
   const porId = new Map(state.imagenes.map((imagen) => [idDe(imagen), imagen]));
   const anteriores = new Map();
   ids.forEach((id) => {
