@@ -4,7 +4,7 @@ Cómo se convierte una frase en una imagen publicada: desde el archivo de frases
 
 > **Regla:** si cambia cualquier paso del flujo (generador, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, borrado local, cierre de pestañas, etc.), **actualiza este diagrama en el mismo cambio**. Ver [Mantener el diagrama al día](#mantener-el-diagrama-al-día).
 
-Última revisión: 2026-11-20 (aprobar en el explorador aprueba todas las versiones de la frase).
+Última revisión: 2026-11-20 (aprobar aprueba todas las versiones de la frase; `completar_variantes.py` agrega 1x1 con fondo desenfocado a las aprobadas).
 
 ## Vista general
 
@@ -68,6 +68,7 @@ flowchart TD
     STOP --> T
     T[Cerrar pestañas propias con tabs_close_mcp<br/>y confirmar que el grupo desapareció<br/>también si el flujo falló] --> U([Contar al usuario: frase, prompt, captura,<br/>carpeta del bucket, IDs de Firestore y cambios de generador])
     U --> AP[Revisión en el explorador local<br/>Aprobar o regresar una imagen cambia el estado<br/>de todas las versiones con el mismo frase_id]
+    AP --> CV[[completar_variantes.py --formatos 1x1<br/>por frase aprobada sin ese formato: imagen completa<br/>sobre fondo desenfocado · sube al bucket<br/>y escribe variantes.formato con ajuste fondo_desenfocado]]
 ```
 
 ## Proporción y variantes por red
@@ -98,6 +99,7 @@ flowchart LR
     GM34 --> V45
     CG9 --> V916
     CG1 --> V11
+    CG --> |fondo desenfocado<br/>completar_variantes.py| V11
     GM169 --> V169
 
     V34 --> IG[Instagram]

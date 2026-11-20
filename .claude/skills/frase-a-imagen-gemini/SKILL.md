@@ -101,6 +101,17 @@ Al terminar, también si el flujo falló a medias, cierra con `tabs_close_mcp` c
 
 Adjunta la captura de la imagen y explica en pocas líneas: la frase, el prompt, qué dibujó Gemini (y si el texto tiene faltas), la carpeta del bucket, los IDs de Firestore y cualquier cosa que no se haya podido hacer. No cambies `convertida_a_imagen` en el archivo de frases salvo que el usuario lo pida.
 
+## Completar variantes de imágenes aprobadas
+
+Cuando una frase aprobada no tiene algún formato (por ejemplo `1x1`) y recortar cortaría el texto, desde la raíz del repo:
+
+```bash
+python -I .claude/skills/frase-a-imagen-gemini/scripts/completar_variantes.py --formatos 1x1 --simular
+python -I .claude/skills/frase-a-imagen-gemini/scripts/completar_variantes.py --formatos 1x1
+```
+
+Por cada frase con imágenes `aprobada` sin ese formato, toma la aprobada de proporción más cercana (evita las de prueba), pone la imagen completa sobre un fondo desenfocado de ella misma, sube `{formato}_{ancho}x{alto}.jpg` a su carpeta y escribe `variantes.{formato}` con `ajuste: fondo_desenfocado`. Verifica el tamaño en el bucket.
+
 ## Problemas conocidos
 
 | Síntoma | Causa | Qué hacer |

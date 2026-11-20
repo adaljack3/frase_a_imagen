@@ -72,6 +72,7 @@ ID del documento: `imagen_id`.
 | `variantes.{formato}.alto` | integer | Sí | Alto en px. | `1350` |
 | `variantes.{formato}.bytes` | integer | No | Tamaño del archivo. | `312000` |
 | `variantes.{formato}.mime` | string | No | Tipo de archivo. | `image/jpeg` |
+| `variantes.{formato}.ajuste` | string | No | Cómo se sacó de la maestra. Si falta, es `recorte` (recorte centrado de `subir_imagen.py`). `fondo_desenfocado`: imagen completa sobre un fondo desenfocado de sí misma, sin perder texto (`completar_variantes.py`). | `fondo_desenfocado` |
 | `redes_pendientes` | array<string> | Sí | Redes donde aún falta publicar. Se quita la red al publicar. | `["tiktok", "youtube"]` |
 | `redes_publicadas` | array<string> | Sí | Redes donde ya se publicó. | `["instagram"]` |
 | `fechas_publicacion` | map<string, map> | Sí | Resumen por red de cuándo se programó y cuándo se publicó. Vacío `{}` al crear la imagen. | ver abajo |
