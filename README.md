@@ -6,6 +6,10 @@ Proyecto para generar una imagen a partir de una frase de texto.
 
 Dada una frase, obtener una imagen que la represente.
 
+## Flujo
+
+El diagrama completo (leer frase → Gemini o ChatGPT → descargar → variantes por red → bucket → Firestore → borrar locales → cerrar pestañas) está en [docs/flujo.md](docs/flujo.md). Si el flujo cambia, el diagrama se actualiza en el mismo cambio.
+
 ## Explorador web local
 
 La carpeta `explorador/` contiene una galería para revisar las imágenes generadas, sus variantes y los metadatos de Firestore. Permite buscar en todo el catálogo por frase, autor, modelo o ID; filtrar por estado, modelo, formato y red; consultar el prompt, la fuente y las publicaciones; y descargar una variante.

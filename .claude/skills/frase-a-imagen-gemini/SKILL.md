@@ -7,6 +7,8 @@ description: Convierte una frase del proyecto Audio_download_and_transcription e
 
 Flujo probado el 2026-11-10. Gemini genera la imagen en la cuenta de Google del usuario (sin API ni costo), y lo demás lo hace `scripts/subir_imagen.py`.
 
+El diagrama de todo el flujo está en `docs/flujo.md`. **Si cambias esta skill, el script o los documentos de forma que cambie el flujo, actualiza también ese diagrama en el mismo cambio.**
+
 ## Requisitos (revisa antes de empezar)
 
 1. **Claude in Chrome instalado y conectado.** Las herramientas `mcp__claude-in-chrome__*` deben responder. Si no están, pídele al usuario que abra Chrome con la extensión. El control de pantalla (computer-use) no sirve aquí: con navegadores solo da permiso de lectura y no puede hacer clic.
