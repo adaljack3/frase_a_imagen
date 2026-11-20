@@ -8,7 +8,9 @@ Dada una frase, obtener una imagen que la represente.
 
 ## Explorador web local
 
-La carpeta `explorador/` contiene una galería de solo lectura para revisar las imágenes generadas, sus variantes y los metadatos de Firestore. Permite buscar en todo el catálogo por frase, autor, modelo o ID; filtrar por estado, modelo, formato y red; consultar el prompt, la fuente y las publicaciones; y descargar una variante.
+La carpeta `explorador/` contiene una galería para revisar las imágenes generadas, sus variantes y los metadatos de Firestore. Permite buscar en todo el catálogo por frase, autor, modelo o ID; filtrar por estado, modelo, formato y red; consultar el prompt, la fuente y las publicaciones; y descargar una variante.
+
+También sirve para aprobar imágenes. Las pestañas de estado (Todas, Por aprobar, Aprobadas) filtran la galería y muestran cuántas hay de cada una. Para aprobar una imagen, pasa el cursor sobre ella y pulsa **Aprobar**, o ábrela y usa **Aprobar imagen**. Para aprobar varias, toca el círculo de cada tarjeta (Mayús + clic elige un rango, y la barra inferior permite seleccionar todas las del filtro) y pulsa **Aprobar** en la barra. Cada cambio se puede deshacer desde el aviso que aparece abajo. Es la única escritura que hace el explorador: cambia `estado` y `actualizada` en la colección de imágenes, todo en una sola operación.
 
 Requisitos: Python 3.10 o posterior, `.env` configurado según `.env.example`, conexión a Google Cloud y sesión activa de `gcloud` (`gcloud auth login`). No hace falta instalar paquetes de Python.
 

@@ -1,4 +1,7 @@
-"""Explorador web local, de solo lectura, para imágenes y metadatos del proyecto.
+"""Explorador web local para imágenes y metadatos del proyecto.
+
+Solo permite una escritura: cambiar el campo `estado` de las imágenes
+(`generada`, `aprobada` o `descartada`) desde la galería.
 
 Uso desde la raíz del repositorio:
     python explorador/servidor.py
@@ -32,6 +35,9 @@ ID_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 FORMATO_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 MAX_DOCUMENTOS = 5000
 TIEMPO_CACHE = 600
+ESTADOS_IMAGEN = ("generada", "aprobada", "descartada")
+MAX_CAMBIOS = 500
+MAX_CUERPO = 64 * 1024
 
 
 class ErrorExterno(Exception):
@@ -106,6 +112,7 @@ class Repositorio:
         proyecto = urllib.parse.quote(env["GOOGLE_CLOUD_PROJECT_ID"], safe="")
         base = urllib.parse.quote(env["FIRESTORE_DATABASE"], safe="")
         self.firestore_url = f"https://firestore.googleapis.com/v1/projects/{proyecto}/databases/{base}/documents"
+        self.nombre_base = f"projects/{env['GOOGLE_CLOUD_PROJECT_ID']}/databases/{env['FIRESTORE_DATABASE']}/documents"
 
     def token(self, forzar: bool = False) -> str:
         with self._token_lock:
@@ -209,6 +216,32 @@ class Repositorio:
         imagen["publicaciones"] = sorted(publicaciones, key=lambda p: p.get("red") or p["id"])
         return imagen
 
+    def cambiar_estado(self, ids: list[str], estado: str) -> dict:
+        """Cambia `estado` y `actualizada` de varias imágenes en una sola escritura atómica."""
+        coleccion = self.env["FIRESTORE_COLECCION_IMAGENES"]
+        escrituras = [{
+            "update": {"name": f"{self.nombre_base}/{coleccion}/{imagen_id}", "fields": {"estado": {"stringValue": estado}}},
+            "updateMask": {"fieldPaths": ["estado"]},
+            "updateTransforms": [{"fieldPath": "actualizada", "setToServerValue": "REQUEST_TIME"}],
+            "currentDocument": {"exists": True},
+        } for imagen_id in ids]
+        cuerpo = json.dumps({"writes": escrituras}).encode("utf-8")
+        respuesta = self.abrir(f"{self.firestore_url}:commit", cuerpo=cuerpo)
+        if respuesta is None:
+            raise ValueError("Alguna de las imágenes ya no existe. Actualiza el catálogo y vuelve a intentar.")
+        with respuesta:
+            resultado = json.load(respuesta)
+        actualizada = resultado.get("commitTime", "")
+        with self._catalogo_lock:
+            if self._catalogo is not None:
+                cambiadas = set(ids)
+                for imagen in self._catalogo["imagenes"]:
+                    if imagen.get("imagen_id", imagen.get("id")) in cambiadas or imagen.get("id") in cambiadas:
+                        imagen["estado"] = estado
+                        if actualizada:
+                            imagen["actualizada"] = actualizada
+        return {"ids": ids, "estado": estado, "actualizada": actualizada}
+
     def uri_archivo(self, imagen: dict, formato: str) -> tuple[str, str]:
         info = imagen.get("maestra") if formato == "maestra" else (imagen.get("variantes") or {}).get(formato)
         if not isinstance(info, dict) or not isinstance(info.get("uri"), str):
@@ -281,10 +314,61 @@ class Manejador(BaseHTTPRequestHandler):
         self.cabeceras(mime, len(contenido), cache="private, max-age=300", extra=extra)
         self.wfile.write(contenido)
 
-    def do_GET(self):
+    def acceso_local(self) -> bool:
         host = self.headers.get("Host", "").split(":", 1)[0].lower()
         if host not in ("127.0.0.1", "localhost"):
             self.enviar({"error": "Solo se permite el acceso local."}, codigo=403)
+            return False
+        return True
+
+    def do_POST(self):
+        if not self.acceso_local():
+            return
+        origen = urllib.parse.urlsplit(self.headers.get("Origin", ""))
+        if origen.hostname not in ("127.0.0.1", "localhost") or origen.port != self.server.server_address[1]:
+            self.enviar({"error": "Origen no permitido."}, codigo=403)
+            return
+        if urllib.parse.urlsplit(self.path).path != "/api/imagenes/estado":
+            self.enviar({"error": "Ruta no encontrada."}, codigo=404)
+            return
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            self.enviar({"error": "Se esperaba JSON."}, codigo=415)
+            return
+        try:
+            longitud = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            longitud = -1
+        if not 0 < longitud <= MAX_CUERPO:
+            self.enviar({"error": "Solicitud inválida."}, codigo=400)
+            return
+        try:
+            datos = json.loads(self.rfile.read(longitud))
+            ids = datos.get("ids") if isinstance(datos, dict) else None
+            estado = datos.get("estado") if isinstance(datos, dict) else None
+            if estado not in ESTADOS_IMAGEN:
+                raise ValueError("Estado no permitido.")
+            if not isinstance(ids, list) or not ids or len(ids) > MAX_CAMBIOS:
+                raise ValueError(f"Envía entre 1 y {MAX_CAMBIOS} imágenes.")
+            ids = list(dict.fromkeys(ids))
+            if not all(isinstance(i, str) and ID_VALIDO.fullmatch(i) for i in ids):
+                raise ValueError("Hay un ID de imagen inválido.")
+        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
+            self.enviar({"error": str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else "Solicitud inválida."}, codigo=400)
+            return
+        try:
+            resultado = self.repositorio.cambiar_estado(ids, estado)
+            self.log_message("Estado '%s' aplicado a %d imagen(es)", estado, len(ids))
+            self.enviar(resultado)
+        except ErrorExterno as exc:
+            self.enviar({"error": str(exc)}, codigo=502)
+        except ValueError as exc:
+            self.enviar({"error": str(exc)}, codigo=409)
+        except (OSError, json.JSONDecodeError) as exc:
+            self.log_message("Error interno: %s", exc)
+            self.enviar({"error": "No se pudo guardar el cambio. Revisa la consola del servidor."}, codigo=500)
+
+    def do_GET(self):
+        if not self.acceso_local():
             return
         ruta = urllib.parse.urlsplit(self.path)
         partes = ruta.path.strip("/").split("/")

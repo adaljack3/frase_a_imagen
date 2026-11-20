@@ -1,7 +1,11 @@
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
-const state = { imagenes: [], filtradas: [], visibles: 36, detalle: null, variante: null };
+const state = {
+  imagenes: [], filtradas: [], visibles: 36, detalle: null, variante: null,
+  estado: "", seleccion: new Set(), ultimoMarcado: null, guardando: false,
+};
+const nombresEstado = { generada: "generada", aprobada: "aprobada", descartada: "descartada" };
 const porPagina = 36;
 const ordenFormatos = ["maestra", "4x5", "3x4", "1x1", "9x16", "16x9"];
 const fechaCompleta = new Intl.DateTimeFormat("es-MX", {
@@ -85,16 +89,38 @@ function actualizarOpciones(selector, valores, etiquetas = {}) {
   elemento.value = [...elemento.options].some((opcion) => opcion.value === actual) ? actual : "";
 }
 
+function idDe(imagen) {
+  return imagen.imagen_id || imagen.id;
+}
+
+function contarEstados() {
+  const conteos = { "": state.imagenes.length, generada: 0, aprobada: 0, descartada: 0 };
+  state.imagenes.forEach((imagen) => { if (imagen.estado in conteos) conteos[imagen.estado] += 1; });
+  document.querySelectorAll("#filtro-estado [data-conteo]").forEach((elemento) => {
+    elemento.textContent = conteos[elemento.dataset.conteo].toLocaleString("es-MX");
+  });
+  const descartadas = document.querySelector('#filtro-estado [data-estado="descartada"]');
+  descartadas.hidden = conteos.descartada === 0 && state.estado !== "descartada";
+}
+
+function elegirEstado(estado) {
+  state.estado = estado;
+  document.querySelectorAll("#filtro-estado [data-estado]").forEach((boton) => {
+    boton.setAttribute("aria-selected", boton.dataset.estado === estado ? "true" : "false");
+  });
+  aplicarFiltros();
+}
+
 function prepararFiltros() {
-  actualizarOpciones("#filtro-estado", new Set(state.imagenes.map((imagen) => imagen.estado)));
+  contarEstados();
   actualizarOpciones("#filtro-modelo", new Set(state.imagenes.map((imagen) => imagen.generador?.modelo)));
   actualizarOpciones("#filtro-formato", new Set(state.imagenes.flatMap((imagen) => Object.keys(imagen.variantes || {}))));
   actualizarOpciones("#filtro-red", new Set(state.imagenes.flatMap((imagen) => [...redes(imagen)])));
 }
 
-function aplicarFiltros() {
+function aplicarFiltros(conservarPagina = false) {
   const consulta = normalizar($("#busqueda").value.trim());
-  const estado = $("#filtro-estado").value;
+  const estado = state.estado;
   const modelo = $("#filtro-modelo").value;
   const formato = $("#filtro-formato").value;
   const red = $("#filtro-red").value;
@@ -113,7 +139,7 @@ function aplicarFiltros() {
     const comparacion = (a.creada || "").localeCompare(b.creada || "");
     return antiguos ? comparacion : -comparacion;
   });
-  state.visibles = porPagina;
+  if (!conservarPagina) state.visibles = porPagina;
   dibujarGaleria();
 }
 
@@ -155,8 +181,154 @@ function tarjeta(imagen) {
     <div class="card-author">${escapar(texto(frase.autor, "Autor no registrado"))}</div>
     <div class="card-footer"><span class="card-model" title="${escapar(etiquetaModelo(imagen))}">${escapar(etiquetaModelo(imagen))}</span><span class="card-format">${cantidad} ${cantidad === 1 ? "formato" : "formatos"}</span></div>`;
   boton.append(imagenCaja, cuerpo);
-  boton.addEventListener("click", () => abrirDetalle(imagen.imagen_id || imagen.id));
-  return boton;
+  const id = idDe(imagen);
+  const seleccionada = state.seleccion.has(id);
+  const envoltura = document.createElement("div");
+  envoltura.className = `card-wrap${seleccionada ? " selected" : ""}`;
+  envoltura.dataset.id = id;
+  boton.addEventListener("click", (evento) => {
+    if (state.seleccion.size || evento.shiftKey || evento.ctrlKey || evento.metaKey) marcar(id, evento.shiftKey);
+    else abrirDetalle(id);
+  });
+  const casilla = document.createElement("button");
+  casilla.type = "button";
+  casilla.className = "card-select";
+  casilla.setAttribute("aria-pressed", seleccionada ? "true" : "false");
+  casilla.setAttribute("aria-label", `Seleccionar: ${texto(frase.texto, id)}`);
+  casilla.title = "Seleccionar";
+  casilla.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
+  casilla.addEventListener("click", (evento) => marcar(id, evento.shiftKey));
+  envoltura.append(boton, casilla);
+  if (imagen.estado !== "aprobada") {
+    const rapido = document.createElement("button");
+    rapido.type = "button";
+    rapido.className = "card-quick-approve";
+    rapido.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar';
+    rapido.setAttribute("aria-label", `Aprobar: ${texto(frase.texto, id)}`);
+    rapido.addEventListener("click", () => cambiarEstado([id], "aprobada"));
+    const capa = document.createElement("div");
+    capa.className = "card-overlay";
+    capa.append(rapido);
+    envoltura.append(capa);
+  }
+  return envoltura;
+}
+
+function marcar(id, rango = false) {
+  const ids = state.filtradas.slice(0, state.visibles).map(idDe);
+  if (rango && state.ultimoMarcado && ids.includes(state.ultimoMarcado) && ids.includes(id)) {
+    const [a, b] = [ids.indexOf(state.ultimoMarcado), ids.indexOf(id)].sort((x, y) => x - y);
+    ids.slice(a, b + 1).forEach((otro) => state.seleccion.add(otro));
+  } else if (state.seleccion.has(id)) {
+    state.seleccion.delete(id);
+  } else {
+    state.seleccion.add(id);
+  }
+  state.ultimoMarcado = id;
+  refrescarSeleccion();
+}
+
+function refrescarSeleccion() {
+  document.querySelectorAll(".card-wrap").forEach((tarjeta) => {
+    const activa = state.seleccion.has(tarjeta.dataset.id);
+    tarjeta.classList.toggle("selected", activa);
+    tarjeta.querySelector(".card-select").setAttribute("aria-pressed", activa ? "true" : "false");
+  });
+  const total = state.seleccion.size;
+  document.body.classList.toggle("selecting", total > 0);
+  $("#barra-seleccion").hidden = total === 0;
+  if (!total) return;
+  $("#seleccion-conteo").textContent = `${total.toLocaleString("es-MX")} ${total === 1 ? "seleccionada" : "seleccionadas"}`;
+  const faltan = state.filtradas.some((imagen) => !state.seleccion.has(idDe(imagen)));
+  $("#seleccion-todas").hidden = !faltan;
+  $("#seleccion-todas").textContent = `Seleccionar las ${state.filtradas.length.toLocaleString("es-MX")} del filtro`;
+  const elegidas = state.imagenes.filter((imagen) => state.seleccion.has(idDe(imagen)));
+  $("#seleccion-aprobar").disabled = state.guardando || elegidas.every((imagen) => imagen.estado === "aprobada");
+  $("#seleccion-generada").disabled = state.guardando || elegidas.every((imagen) => imagen.estado === "generada");
+}
+
+function limpiarSeleccion() {
+  state.seleccion.clear();
+  state.ultimoMarcado = null;
+  refrescarSeleccion();
+}
+
+let temporizadorToast = null;
+function avisar(mensaje, deshacer = null) {
+  clearTimeout(temporizadorToast);
+  $("#toast-texto").textContent = mensaje;
+  const boton = $("#toast-deshacer");
+  boton.hidden = !deshacer;
+  boton.onclick = deshacer ? () => { $("#toast").hidden = true; deshacer(); } : null;
+  $("#toast").hidden = false;
+  temporizadorToast = setTimeout(() => { $("#toast").hidden = true; }, deshacer ? 7000 : 4500);
+}
+
+async function enviarEstado(ids, estado) {
+  const respuesta = await fetch("/api/imagenes/estado", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids, estado }),
+  });
+  const datos = await respuesta.json().catch(() => ({}));
+  if (!respuesta.ok) throw new Error(datos.error || "No se pudo guardar el cambio.");
+  return datos;
+}
+
+function aplicarLocal(cambios) {
+  const porId = new Map(state.imagenes.map((imagen) => [idDe(imagen), imagen]));
+  cambios.forEach((estado, id) => {
+    const imagen = porId.get(id);
+    if (imagen) imagen.estado = estado;
+    if (state.detalle && idDe(state.detalle) === id) state.detalle.estado = estado;
+  });
+  contarEstados();
+  aplicarFiltros(true);
+  refrescarSeleccion();
+  if (state.detalle && $("#detalle").open && cambios.has(idDe(state.detalle))) dibujarEstadoDetalle(state.detalle);
+}
+
+async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
+  if (state.guardando) return;
+  const porId = new Map(state.imagenes.map((imagen) => [idDe(imagen), imagen]));
+  const anteriores = new Map();
+  ids.forEach((id) => {
+    const imagen = porId.get(id) || (state.detalle && idDe(state.detalle) === id ? state.detalle : null);
+    if (imagen && imagen.estado !== estado) anteriores.set(id, imagen.estado || "generada");
+  });
+  if (!anteriores.size) return;
+  const cambiar = [...anteriores.keys()];
+  state.guardando = true;
+  aplicarLocal(new Map(cambiar.map((id) => [id, estado])));
+  try {
+    for (let i = 0; i < cambiar.length; i += 500) await enviarEstado(cambiar.slice(i, i + 500), estado);
+    if (!esDeshacer) cambiar.forEach((id) => state.seleccion.delete(id));
+    const n = cambiar.length;
+    const verbo = estado === "aprobada" ? (n === 1 ? "aprobada" : "aprobadas") : `marcada${n === 1 ? "" : "s"} como ${nombresEstado[estado]}`;
+    const deshacer = esDeshacer ? null : async () => {
+      const grupos = new Map();
+      anteriores.forEach((previo, id) => grupos.set(previo, [...(grupos.get(previo) || []), id]));
+      for (const [previo, grupo] of grupos) await cambiarEstado(grupo, previo, { esDeshacer: true });
+    };
+    avisar(esDeshacer ? "Cambio deshecho" : `${n.toLocaleString("es-MX")} ${n === 1 ? "imagen" : "imágenes"} ${verbo}`, deshacer);
+  } catch (error) {
+    aplicarLocal(anteriores);
+    avisar(`${error.message} No se cambió nada.`);
+  } finally {
+    state.guardando = false;
+    refrescarSeleccion();
+  }
+}
+
+function dibujarEstadoDetalle(imagen) {
+  const caja = $("#detalle-estado");
+  if (!caja) return;
+  const estado = imagen.estado || "generada";
+  const id = idDe(imagen);
+  caja.innerHTML = `<span class="pill ${escapar(estado)}">${escapar(texto(imagen.estado, "sin estado"))}</span>
+    ${estado === "aprobada"
+      ? '<button class="secondary-button small" type="button" data-cambiar="generada">Regresar a generada</button>'
+      : '<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar imagen</button>'}`;
+  caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => cambiarEstado([id], evento.currentTarget.dataset.cambiar));
 }
 
 function dibujarGaleria() {
@@ -164,7 +336,7 @@ function dibujarGaleria() {
   const fragmento = document.createDocumentFragment();
   visibles.forEach((imagen) => fragmento.append(tarjeta(imagen)));
   $("#galeria").replaceChildren(fragmento);
-  const hayFiltros = Boolean($("#busqueda").value.trim() || $("#filtro-estado").value || $("#filtro-modelo").value || $("#filtro-formato").value || $("#filtro-red").value);
+  const hayFiltros = Boolean($("#busqueda").value.trim() || state.estado ||$("#filtro-modelo").value || $("#filtro-formato").value || $("#filtro-red").value);
   $("#resultados").textContent = `${state.filtradas.length.toLocaleString("es-MX")} ${state.filtradas.length === 1 ? "imagen" : "imágenes"}${hayFiltros ? " encontradas" : " en el catálogo"} · ${visibles.length.toLocaleString("es-MX")} visibles`;
   $("#limpiar").hidden = !hayFiltros;
   $("#vacio").hidden = state.filtradas.length !== 0;
@@ -173,9 +345,9 @@ function dibujarGaleria() {
 
 function limpiarFiltros() {
   $("#busqueda").value = "";
-  ["#filtro-estado", "#filtro-modelo", "#filtro-formato", "#filtro-red"].forEach((id) => { $(id).value = ""; });
+  ["#filtro-modelo", "#filtro-formato", "#filtro-red"].forEach((id) => { $(id).value = ""; });
   $("#orden").value = "recientes";
-  aplicarFiltros();
+  elegirEstado("");
 }
 
 function meta(etiqueta, valor, clase = "") {
@@ -220,7 +392,8 @@ function dibujarDetalle(imagen) {
     <div class="detail-info">
       <div class="detail-quote">“${escapar(texto(frase.texto, "Frase no encontrada"))}”</div>
       <p class="detail-author">${escapar(texto(frase.autor, "Autor no registrado"))}</p>
-      <div class="pill-row"><span class="pill ${escapar(imagen.estado || "")}">${escapar(texto(imagen.estado, "sin estado"))}</span>${imagen.prueba ? '<span class="pill">Prueba</span>' : ""}${frase.tipo ? `<span class="pill">${escapar(frase.tipo)}</span>` : ""}</div>
+      <div class="detail-status" id="detalle-estado"></div>
+      <div class="pill-row">${imagen.prueba ? '<span class="pill">Prueba</span>' : ""}${frase.tipo ? `<span class="pill">${escapar(frase.tipo)}</span>` : ""}</div>
       <section class="info-section"><h3>Generación</h3><dl class="meta-grid">
         ${meta("Modelo", modelo)}${meta("Creada", fecha(imagen.creada))}${meta("Actualizada", fecha(imagen.actualizada))}${meta("Proporción pedida", imagen.generador?.aspecto)}
       </dl></section>
@@ -237,6 +410,7 @@ function dibujarDetalle(imagen) {
       <details class="raw-data"><summary>Ver todos los metadatos</summary><pre id="detalle-json"></pre></details>
     </div>`;
   $("#detalle-json").textContent = JSON.stringify(imagen, null, 2);
+  dibujarEstadoDetalle(imagen);
   $("#detalle-variantes").addEventListener("click", (evento) => {
     const boton = evento.target.closest("button[data-formato]");
     if (boton) seleccionarVariante(boton.dataset.formato);
@@ -314,7 +488,18 @@ async function cargarCatalogo(recargar = false) {
 }
 
 $("#busqueda").addEventListener("input", aplicarFiltros);
-["#filtro-estado", "#filtro-modelo", "#filtro-formato", "#filtro-red", "#orden"].forEach((id) => $(id).addEventListener("change", aplicarFiltros));
+["#filtro-modelo", "#filtro-formato", "#filtro-red", "#orden"].forEach((id) => $(id).addEventListener("change", () => aplicarFiltros()));
+$("#filtro-estado").addEventListener("click", (evento) => {
+  const boton = evento.target.closest("button[data-estado]");
+  if (boton) elegirEstado(boton.dataset.estado);
+});
+$("#seleccion-cancelar").addEventListener("click", limpiarSeleccion);
+$("#seleccion-todas").addEventListener("click", () => {
+  state.filtradas.forEach((imagen) => state.seleccion.add(idDe(imagen)));
+  refrescarSeleccion();
+});
+$("#seleccion-aprobar").addEventListener("click", () => cambiarEstado([...state.seleccion], "aprobada"));
+$("#seleccion-generada").addEventListener("click", () => cambiarEstado([...state.seleccion], "generada"));
 $("#limpiar").addEventListener("click", limpiarFiltros);
 $("#vacio-limpiar").addEventListener("click", limpiarFiltros);
 $("#recargar").addEventListener("click", () => cargarCatalogo(true));
@@ -322,6 +507,10 @@ $("#mostrar-mas").addEventListener("click", () => { state.visibles += porPagina;
 $("#cerrar-detalle").addEventListener("click", () => $("#detalle").close());
 $("#detalle").addEventListener("click", (evento) => { if (evento.target === $("#detalle")) $("#detalle").close(); });
 document.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape" && state.seleccion.size && !$("#detalle").open) {
+    limpiarSeleccion();
+    return;
+  }
   if (evento.key === "/" && !$("#detalle").open && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
     evento.preventDefault();
     $("#busqueda").focus();

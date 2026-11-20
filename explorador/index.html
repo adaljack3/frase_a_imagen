@@ -19,7 +19,7 @@
         <span class="brand-section">Archivo visual</span>
       </div>
       <div class="header-actions">
-        <span class="private-badge"><span class="private-dot" aria-hidden="true"></span>Vista local · solo lectura</span>
+        <span class="private-badge"><span class="private-dot" aria-hidden="true"></span>Vista local</span>
         <button class="icon-button" id="recargar" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
         </button>
@@ -57,12 +57,19 @@
             <span class="search-shortcut" aria-hidden="true">/</span>
           </label>
           <div class="filter-row">
-            <label class="select-wrap"><span class="sr-only">Filtrar por estado</span><select id="filtro-estado"><option value="">Todos los estados</option></select></label>
             <label class="select-wrap"><span class="sr-only">Filtrar por modelo</span><select id="filtro-modelo"><option value="">Todos los modelos</option></select></label>
             <label class="select-wrap"><span class="sr-only">Filtrar por formato</span><select id="filtro-formato"><option value="">Todos los formatos</option></select></label>
             <label class="select-wrap"><span class="sr-only">Filtrar por red</span><select id="filtro-red"><option value="">Todas las redes</option></select></label>
             <label class="select-wrap order-select"><span class="sr-only">Ordenar imágenes</span><select id="orden"><option value="recientes">Más recientes</option><option value="antiguas">Más antiguas</option></select></label>
           </div>
+        </div>
+
+        <div class="status-tabs" id="filtro-estado" role="tablist" aria-label="Filtrar por estado">
+          <button type="button" role="tab" data-estado="" aria-selected="true">Todas <span data-conteo=""></span></button>
+          <button type="button" role="tab" data-estado="generada" aria-selected="false"><i class="dot generada" aria-hidden="true"></i>Por aprobar <span data-conteo="generada"></span></button>
+          <button type="button" role="tab" data-estado="aprobada" aria-selected="false"><i class="dot aprobada" aria-hidden="true"></i>Aprobadas <span data-conteo="aprobada"></span></button>
+          <button type="button" role="tab" data-estado="descartada" aria-selected="false" hidden><i class="dot descartada" aria-hidden="true"></i>Descartadas <span data-conteo="descartada"></span></button>
+          <span class="status-hint">Toca el círculo de una imagen para seleccionarla · Mayús + clic elige un rango</span>
         </div>
 
         <div class="results-line"><p id="resultados" role="status" aria-live="polite">Cargando catálogo…</p><button id="limpiar" class="text-button" type="button" hidden>Limpiar filtros</button></div>
@@ -77,6 +84,16 @@
         <div class="load-more-wrap"><button id="mostrar-mas" class="secondary-button" type="button" hidden>Mostrar más imágenes</button></div>
       </section>
     </main>
+
+    <div class="selection-bar" id="barra-seleccion" role="region" aria-label="Acciones de selección" hidden>
+      <button class="icon-button" id="seleccion-cancelar" type="button" aria-label="Quitar selección" title="Quitar selección (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+      <strong id="seleccion-conteo">0 seleccionadas</strong>
+      <button class="text-button" id="seleccion-todas" type="button">Seleccionar todas</button>
+      <span class="selection-spacer"></span>
+      <button class="secondary-button" id="seleccion-generada" type="button">Regresar a generada</button>
+      <button class="approve-button" id="seleccion-aprobar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar</button>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-texto"></span><button class="text-button" id="toast-deshacer" type="button" hidden>Deshacer</button></div>
 
     <footer class="site-footer"><span>Frase a imagen</span><span>Archivo privado en tu equipo</span></footer>
   </div>

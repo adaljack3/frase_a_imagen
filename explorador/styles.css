@@ -183,3 +183,68 @@ dialog::backdrop { background: #080d16c9; backdrop-filter: blur(6px); }
   .site-footer { flex-direction: column; gap: 3px; }
 }
 @media (max-width: 390px) { .gallery { grid-template-columns: 1fr; } }
+
+/* Estado: pestañas de filtro */
+.status-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.status-tabs button { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid #394354; background: #171f2c; color: #c3cbd8; font-size: .84rem; font-weight: 600; transition: background .15s, border-color .15s, color .15s; }
+.status-tabs button:hover { border-color: #6c7891; color: #fff; }
+.status-tabs button[aria-selected="true"] { background: #e9e3ff; border-color: #e9e3ff; color: #1b1730; }
+.status-tabs button span { font-variant-numeric: tabular-nums; font-size: .76rem; padding: 2px 7px; border-radius: 999px; background: #ffffff14; color: inherit; opacity: .85; }
+.status-tabs button[aria-selected="true"] span { background: #1b17301a; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.generada { background: #e3b25c; }
+.dot.aprobada { background: #53c99f; }
+.dot.descartada { background: #e0808d; }
+.status-hint { margin-left: auto; color: #77849a; font-size: .76rem; }
+
+/* Tarjetas seleccionables */
+.card-wrap { position: relative; min-width: 0; }
+.card-wrap .card { width: 100%; height: 100%; }
+.card-select { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #ffffffd0; background: #0f1520a8; backdrop-filter: blur(6px); display: grid; place-items: center; padding: 0; opacity: 0; transition: opacity .15s, background .15s, transform .15s; z-index: 1; }
+.card-select svg { width: 17px; height: 17px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.card-wrap:hover .card-select, .card-select:focus-visible, .selecting .card-select { opacity: 1; }
+.card-select:hover { transform: scale(1.08); }
+.card-select:hover svg { opacity: .6; }
+.card-wrap.selected .card-select { background: #8f6cf5; border-color: #8f6cf5; }
+.card-wrap.selected .card-select svg { opacity: 1; }
+.card-wrap.selected .card { border-color: #a98cff; box-shadow: 0 0 0 2px #a98cff; transform: none; }
+.card-wrap.selected .card-image img { transform: scale(.94); }
+.card-image img { transition: transform .18s; }
+.card-overlay { position: absolute; top: 1px; left: 1px; right: 1px; aspect-ratio: 4 / 5; pointer-events: none; z-index: 1; }
+.card-quick-approve { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 6px); display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 8px 14px; background: #53c99f; color: #0d241d; font-weight: 700; font-size: .8rem; box-shadow: 0 8px 22px #0007; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+.card-quick-approve svg, .approve-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.card-wrap:hover .card-quick-approve, .card-quick-approve:focus-visible { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.selecting .card-quick-approve { display: none; }
+.card-quick-approve:hover { background: #6fdcb4; }
+
+/* Barra de selección */
+.selection-bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(780px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 10px; background: #232c3dfa; border: 1px solid #56617a; border-radius: 16px; box-shadow: 0 22px 60px #000a; z-index: 20; animation: subir .18s ease-out; }
+.selection-bar strong { font-size: .92rem; white-space: nowrap; }
+.selection-spacer { flex: 1; }
+.approve-button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 10px; padding: 11px 18px; background: #53c99f; color: #0d241d; font-weight: 750; font-size: .88rem; white-space: nowrap; }
+.approve-button:hover:not(:disabled) { background: #6fdcb4; }
+.approve-button:disabled, .secondary-button:disabled { opacity: .45; cursor: not-allowed; }
+.secondary-button.small { padding: 9px 13px; font-size: .8rem; }
+.selecting .site-footer { padding-bottom: 100px; }
+@keyframes subir { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+/* Aviso flotante */
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; display: flex; align-items: center; gap: 16px; padding: 12px 18px; border-radius: 12px; background: #eef0f6; color: #151a26; font-size: .88rem; font-weight: 600; box-shadow: 0 18px 50px #0009; z-index: 30; max-width: calc(100vw - 24px); }
+.selecting .toast { bottom: 96px; }
+.toast .text-button { color: #6b44e0; font-weight: 750; }
+
+/* Estado en el detalle */
+.detail-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.detail-status .pill { font-size: .8rem; padding: 6px 10px; }
+.pill.generada { color: #f5d59c; background: #43372a; border-color: #7d6440; }
+
+@media (max-width: 600px) {
+  .status-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .status-tabs button { flex: none; }
+  .status-hint { display: none; }
+  .card-select { opacity: 1; width: 26px; height: 26px; }
+  .card-quick-approve { display: none; }
+  .selection-bar { flex-wrap: wrap; bottom: 12px; }
+  .selection-spacer { display: none; }
+  .selection-bar .approve-button, .selection-bar .secondary-button { flex: 1; justify-content: center; }
+}
