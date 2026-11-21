@@ -248,3 +248,14 @@ dialog::backdrop { background: #080d16c9; backdrop-filter: blur(6px); }
   .selection-spacer { display: none; }
   .selection-bar .approve-button, .selection-bar .secondary-button { flex: 1; justify-content: center; }
 }
+
+/* Ficha por frase: sello de versiones e indicador de redes de la versión elegida */
+.card-versions { position: absolute; bottom: 12px; left: 12px; background: #17202cea; color: #e7ecf4; border: 1px solid #aa8ce866; border-radius: 7px; padding: 4px 8px; font-size: .7rem; font-weight: 650; backdrop-filter: blur(8px); }
+.network-box { display: flex; flex-direction: column; gap: 7px; background: #161f2c; border: 1px solid #2c3748; border-radius: 11px; padding: 10px 12px; }
+.network-box .muted { margin: 0; font-size: .8rem; }
+.network-label { color: #8997a9; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; }
+.network-list { display: flex; gap: 7px; flex-wrap: wrap; }
+.net-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #414e63; background: #202a39; color: #c4cedc; border-radius: 999px; padding: 5px 10px; font-size: .8rem; }
+.net-chip small { font-size: .66rem; color: #8997a9; text-transform: uppercase; letter-spacing: .04em; }
+.net-chip.preferred { background: #1b4039; border-color: #427a6b; color: #c9f5e3; }
+.net-chip.preferred small { color: #8fdcbe; }

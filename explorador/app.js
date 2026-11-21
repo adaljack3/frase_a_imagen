@@ -2,7 +2,7 @@
 
 const $ = (selector) => document.querySelector(selector);
 const state = {
-  imagenes: [], filtradas: [], visibles: 36, detalle: null, variante: null,
+  imagenes: [], grupos: [], filtradas: [], visibles: 36, detalle: null, variante: null, redesFormatos: {},
   estado: "", seleccion: new Set(), ultimoMarcado: null, guardando: false,
 };
 const nombresEstado = { generada: "generada", aprobada: "aprobada", descartada: "descartada" };
@@ -93,9 +93,96 @@ function idDe(imagen) {
   return imagen.imagen_id || imagen.id;
 }
 
+// Una ficha por frase: las versiones (4:5, 9:16, etc.) son imágenes distintas con el mismo frase_id.
+const preferenciaVista = ["4x5", "3x4", "1x1", "9x16", "16x9", "maestra"];
+const nombresRed = { instagram: "Instagram", facebook: "Facebook", threads: "Threads", linkedin: "LinkedIn", tiktok: "TikTok", youtube: "YouTube" };
+
+function claveGrupo(imagen) {
+  return imagen.frase_id || idDe(imagen);
+}
+
+function construirGrupos() {
+  const mapa = new Map();
+  state.imagenes.forEach((imagen) => {
+    const clave = claveGrupo(imagen);
+    if (!mapa.has(clave)) mapa.set(clave, { id: clave, imagenes: [] });
+    mapa.get(clave).imagenes.push(imagen);
+  });
+  state.grupos = [...mapa.values()];
+}
+
+function grupoDe(id) {
+  return state.grupos.find((grupo) => grupo.id === id);
+}
+
+function idsDeGrupos(ids) {
+  return ids.flatMap((id) => (grupoDe(id)?.imagenes || []).map(idDe));
+}
+
+function estadoGrupo(imagenes) {
+  const estados = new Set(imagenes.map((imagen) => imagen.estado || "generada"));
+  if (estados.size === 1) return [...estados][0];
+  return "generada";
+}
+
+function creadaGrupo(grupo) {
+  return grupo.imagenes.map((imagen) => imagen.creada || "").sort().pop() || "";
+}
+
+function fraseGrupo(grupo) {
+  return grupo.imagenes.find((imagen) => imagen.frase)?.frase || {};
+}
+
+function formatosGrupo(grupo) {
+  return new Set(grupo.imagenes.flatMap((imagen) => Object.keys(imagen.variantes || {})));
+}
+
+function vistaGrupo(grupo) {
+  for (const formato of preferenciaVista) {
+    const imagen = grupo.imagenes.find((i) => formatos(i).includes(formato));
+    if (imagen) return { imagen, formato };
+  }
+  return null;
+}
+
+// Lista de versiones de la ficha: primero las variantes en el orden habitual, luego los originales.
+function versiones(imagenes) {
+  const lista = [];
+  ordenFormatos.filter((f) => f !== "maestra").forEach((formato) => {
+    const conFormato = imagenes.filter((imagen) => imagen.variantes?.[formato]?.uri);
+    conFormato.forEach((imagen, i) => lista.push({ imagen, formato, etiqueta: conFormato.length > 1 ? `${formato} · ${i + 1}` : formato }));
+  });
+  imagenes.filter((imagen) => imagen.maestra?.uri).forEach((imagen) => {
+    lista.push({ imagen, formato: "maestra", etiqueta: `Original ${texto(imagen.maestra.ancho, "?")}×${texto(imagen.maestra.alto, "?")}` });
+  });
+  return lista.map((version) => ({ ...version, clave: `${idDe(version.imagen)}:${version.formato}` }));
+}
+
+function redesDeFormato(formato) {
+  const lista = [];
+  Object.entries(state.redesFormatos || {}).forEach(([red, config]) => {
+    if (config?.principal === formato) lista.push({ red, preferida: true });
+    else if ((config?.alternativos || []).includes(formato)) lista.push({ red, preferida: false });
+  });
+  return lista.sort((a, b) => Number(b.preferida) - Number(a.preferida) || a.red.localeCompare(b.red));
+}
+
+function dibujarRedes(formato) {
+  const caja = $("#detalle-redes");
+  if (!caja) return;
+  if (formato === "maestra") {
+    caja.innerHTML = '<span class="network-label">Redes</span><p class="muted">Es el original del generador; para publicar usa una de las variantes.</p>';
+    return;
+  }
+  const lista = redesDeFormato(formato);
+  caja.innerHTML = `<span class="network-label">Redes para esta versión</span>${lista.length
+    ? `<div class="network-list">${lista.map(({ red, preferida }) => `<span class="net-chip${preferida ? " preferred" : ""}" title="${preferida ? "Formato preferido de esta red" : "Esta red también lo admite"}">${escapar(nombresRed[red] || red)}<small>${preferida ? "preferida" : "también"}</small></span>`).join("")}</div>`
+    : '<p class="muted">Ninguna red configurada usa este formato.</p>'}`;
+}
+
 function contarEstados() {
-  const conteos = { "": state.imagenes.length, generada: 0, aprobada: 0, descartada: 0 };
-  state.imagenes.forEach((imagen) => { if (imagen.estado in conteos) conteos[imagen.estado] += 1; });
+  const conteos = { "": state.grupos.length, generada: 0, aprobada: 0, descartada: 0 };
+  state.grupos.forEach((grupo) => { const estado = estadoGrupo(grupo.imagenes); if (estado in conteos) conteos[estado] += 1; });
   document.querySelectorAll("#filtro-estado [data-conteo]").forEach((elemento) => {
     elemento.textContent = conteos[elemento.dataset.conteo].toLocaleString("es-MX");
   });
@@ -125,37 +212,41 @@ function aplicarFiltros(conservarPagina = false) {
   const formato = $("#filtro-formato").value;
   const red = $("#filtro-red").value;
   const antiguos = $("#orden").value === "antiguas";
-  state.filtradas = state.imagenes.filter((imagen) => {
-    if (estado && imagen.estado !== estado) return false;
-    if (modelo && imagen.generador?.modelo !== modelo) return false;
-    if (formato && !imagen.variantes?.[formato]) return false;
-    if (red && !redes(imagen).has(red)) return false;
+  state.filtradas = state.grupos.filter((grupo) => {
+    if (estado && estadoGrupo(grupo.imagenes) !== estado) return false;
+    if (modelo && !grupo.imagenes.some((imagen) => imagen.generador?.modelo === modelo)) return false;
+    if (formato && !formatosGrupo(grupo).has(formato)) return false;
+    if (red && !grupo.imagenes.some((imagen) => redes(imagen).has(red))) return false;
     if (!consulta) return true;
-    const frase = imagen.frase || {};
-    const palabras = [imagen.imagen_id, imagen.frase_id, frase.texto, frase.autor, frase.obra,
-      frase.presentador, imagen.generador?.modelo, ...(frase.etiquetas || [])].join(" ");
+    const frase = fraseGrupo(grupo);
+    const palabras = [grupo.id, frase.texto, frase.autor, frase.obra, frase.presentador, ...(frase.etiquetas || []),
+      ...grupo.imagenes.flatMap((imagen) => [imagen.imagen_id, imagen.generador?.modelo])].join(" ");
     return normalizar(palabras).includes(consulta);
   }).sort((a, b) => {
-    const comparacion = (a.creada || "").localeCompare(b.creada || "");
+    const comparacion = creadaGrupo(a).localeCompare(creadaGrupo(b));
     return antiguos ? comparacion : -comparacion;
   });
   if (!conservarPagina) state.visibles = porPagina;
   dibujarGaleria();
 }
 
-function tarjeta(imagen) {
+function tarjeta(grupo) {
   const boton = document.createElement("button");
   boton.type = "button";
   boton.className = "card";
-  const frase = imagen.frase || {};
-  const vista = formatoVista(imagen);
-  const cantidad = Object.keys(imagen.variantes || {}).length;
-  boton.setAttribute("aria-label", `Ver imagen: ${texto(frase.texto, imagen.imagen_id)}`);
+  const frase = fraseGrupo(grupo);
+  const vista = vistaGrupo(grupo);
+  const estadoFicha = estadoGrupo(grupo.imagenes);
+  const cantidad = formatosGrupo(grupo).size;
+  const nVersiones = grupo.imagenes.length;
+  const modelos = new Set(grupo.imagenes.map(etiquetaModelo));
+  const modelo = modelos.size === 1 ? [...modelos][0] : `${modelos.size} modelos`;
+  boton.setAttribute("aria-label", `Ver frase: ${texto(frase.texto, grupo.id)}`);
   const imagenCaja = document.createElement("div");
   imagenCaja.className = "card-image";
   if (vista) {
     const img = document.createElement("img");
-    img.src = urlArchivo(imagen, vista);
+    img.src = urlArchivo(vista.imagen, vista.formato);
     img.alt = "";
     img.loading = "lazy";
     img.decoding = "async";
@@ -171,17 +262,23 @@ function tarjeta(imagen) {
     imagenCaja.innerHTML = '<div class="card-placeholder"><div><span>✦</span>Sin vista previa</div></div>';
   }
   const estado = document.createElement("span");
-  estado.className = `card-status ${["aprobada", "descartada"].includes(imagen.estado) ? imagen.estado : ""}`;
-  estado.textContent = texto(imagen.estado, "Sin estado");
+  estado.className = `card-status ${["aprobada", "descartada"].includes(estadoFicha) ? estadoFicha : ""}`;
+  estado.textContent = texto(estadoFicha, "Sin estado");
   imagenCaja.append(estado);
+  if (nVersiones > 1) {
+    const sello = document.createElement("span");
+    sello.className = "card-versions";
+    sello.textContent = `${nVersiones} versiones`;
+    imagenCaja.append(sello);
+  }
   const cuerpo = document.createElement("div");
   cuerpo.className = "card-body";
   cuerpo.innerHTML = `
     <p class="card-quote">${escapar(texto(frase.texto, "Frase no encontrada"))}</p>
     <div class="card-author">${escapar(texto(frase.autor, "Autor no registrado"))}</div>
-    <div class="card-footer"><span class="card-model" title="${escapar(etiquetaModelo(imagen))}">${escapar(etiquetaModelo(imagen))}</span><span class="card-format">${cantidad} ${cantidad === 1 ? "formato" : "formatos"}</span></div>`;
+    <div class="card-footer"><span class="card-model" title="${escapar(modelo)}">${escapar(modelo)}</span><span class="card-format">${cantidad} ${cantidad === 1 ? "formato" : "formatos"}</span></div>`;
   boton.append(imagenCaja, cuerpo);
-  const id = idDe(imagen);
+  const id = grupo.id;
   const seleccionada = state.seleccion.has(id);
   const envoltura = document.createElement("div");
   envoltura.className = `card-wrap${seleccionada ? " selected" : ""}`;
@@ -199,13 +296,13 @@ function tarjeta(imagen) {
   casilla.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9"/></svg>';
   casilla.addEventListener("click", (evento) => marcar(id, evento.shiftKey));
   envoltura.append(boton, casilla);
-  if (imagen.estado !== "aprobada") {
+  if (estadoFicha !== "aprobada") {
     const rapido = document.createElement("button");
     rapido.type = "button";
     rapido.className = "card-quick-approve";
     rapido.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar';
     rapido.setAttribute("aria-label", `Aprobar: ${texto(frase.texto, id)}`);
-    rapido.addEventListener("click", () => cambiarEstado([id], "aprobada"));
+    rapido.addEventListener("click", () => cambiarEstado(grupo.imagenes.map(idDe), "aprobada"));
     const capa = document.createElement("div");
     capa.className = "card-overlay";
     capa.append(rapido);
@@ -215,7 +312,7 @@ function tarjeta(imagen) {
 }
 
 function marcar(id, rango = false) {
-  const ids = state.filtradas.slice(0, state.visibles).map(idDe);
+  const ids = state.filtradas.slice(0, state.visibles).map((grupo) => grupo.id);
   if (rango && state.ultimoMarcado && ids.includes(state.ultimoMarcado) && ids.includes(id)) {
     const [a, b] = [ids.indexOf(state.ultimoMarcado), ids.indexOf(id)].sort((x, y) => x - y);
     ids.slice(a, b + 1).forEach((otro) => state.seleccion.add(otro));
@@ -239,12 +336,12 @@ function refrescarSeleccion() {
   $("#barra-seleccion").hidden = total === 0;
   if (!total) return;
   $("#seleccion-conteo").textContent = `${total.toLocaleString("es-MX")} ${total === 1 ? "seleccionada" : "seleccionadas"}`;
-  const faltan = state.filtradas.some((imagen) => !state.seleccion.has(idDe(imagen)));
+  const faltan = state.filtradas.some((grupo) => !state.seleccion.has(grupo.id));
   $("#seleccion-todas").hidden = !faltan;
   $("#seleccion-todas").textContent = `Seleccionar las ${state.filtradas.length.toLocaleString("es-MX")} del filtro`;
-  const elegidas = state.imagenes.filter((imagen) => state.seleccion.has(idDe(imagen)));
-  $("#seleccion-aprobar").disabled = state.guardando || elegidas.every((imagen) => imagen.estado === "aprobada");
-  $("#seleccion-generada").disabled = state.guardando || elegidas.every((imagen) => imagen.estado === "generada");
+  const elegidas = state.grupos.filter((grupo) => state.seleccion.has(grupo.id));
+  $("#seleccion-aprobar").disabled = state.guardando || elegidas.every((grupo) => estadoGrupo(grupo.imagenes) === "aprobada");
+  $("#seleccion-generada").disabled = state.guardando || elegidas.every((grupo) => estadoGrupo(grupo.imagenes) === "generada");
 }
 
 function limpiarSeleccion() {
@@ -279,12 +376,12 @@ function aplicarLocal(cambios) {
   cambios.forEach((estado, id) => {
     const imagen = porId.get(id);
     if (imagen) imagen.estado = estado;
-    if (state.detalle && idDe(state.detalle) === id) state.detalle.estado = estado;
+    state.detalle?.imagenes.forEach((detalle) => { if (idDe(detalle) === id) detalle.estado = estado; });
   });
   contarEstados();
   aplicarFiltros(true);
   refrescarSeleccion();
-  if (state.detalle && $("#detalle").open && cambios.has(idDe(state.detalle))) dibujarEstadoDetalle(state.detalle);
+  if (state.detalle && $("#detalle").open && state.detalle.imagenes.some((detalle) => cambios.has(idDe(detalle)))) dibujarEstadoDetalle(state.detalle);
 }
 
 // Las versiones de una frase (4:5, 9:16, etc.) son imágenes distintas con el mismo frase_id;
@@ -292,7 +389,7 @@ function aplicarLocal(cambios) {
 function conVersiones(ids) {
   const frases = new Set();
   ids.forEach((id) => {
-    const imagen = state.imagenes.find((i) => idDe(i) === id) || (state.detalle && idDe(state.detalle) === id ? state.detalle : null);
+    const imagen = state.imagenes.find((i) => idDe(i) === id);
     if (imagen && imagen.frase_id) frases.add(imagen.frase_id);
   });
   const hermanas = state.imagenes.filter((i) => frases.has(i.frase_id)).map(idDe);
@@ -305,7 +402,7 @@ async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
   const porId = new Map(state.imagenes.map((imagen) => [idDe(imagen), imagen]));
   const anteriores = new Map();
   ids.forEach((id) => {
-    const imagen = porId.get(id) || (state.detalle && idDe(state.detalle) === id ? state.detalle : null);
+    const imagen = porId.get(id);
     if (imagen && imagen.estado !== estado) anteriores.set(id, imagen.estado || "generada");
   });
   if (!anteriores.size) return;
@@ -314,7 +411,7 @@ async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
   aplicarLocal(new Map(cambiar.map((id) => [id, estado])));
   try {
     for (let i = 0; i < cambiar.length; i += 500) await enviarEstado(cambiar.slice(i, i + 500), estado);
-    if (!esDeshacer) cambiar.forEach((id) => state.seleccion.delete(id));
+    if (!esDeshacer) cambiar.forEach((id) => { const imagen = porId.get(id); if (imagen) state.seleccion.delete(claveGrupo(imagen)); });
     const n = cambiar.length;
     const verbo = estado === "aprobada" ? (n === 1 ? "aprobada" : "aprobadas") : `marcada${n === 1 ? "" : "s"} como ${nombresEstado[estado]}`;
     const deshacer = esDeshacer ? null : async () => {
@@ -332,25 +429,26 @@ async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
   }
 }
 
-function dibujarEstadoDetalle(imagen) {
+function dibujarEstadoDetalle(detalle) {
   const caja = $("#detalle-estado");
   if (!caja) return;
-  const estado = imagen.estado || "generada";
-  const id = idDe(imagen);
-  caja.innerHTML = `<span class="pill ${escapar(estado)}">${escapar(texto(imagen.estado, "sin estado"))}</span>
+  const estado = estadoGrupo(detalle.imagenes);
+  const ids = detalle.imagenes.map(idDe);
+  const n = ids.length;
+  caja.innerHTML = `<span class="pill ${escapar(estado)}">${escapar(estado)}</span>
     ${estado === "aprobada"
       ? '<button class="secondary-button small" type="button" data-cambiar="generada">Regresar a generada</button>'
-      : '<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar imagen</button>'}`;
-  caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => cambiarEstado([id], evento.currentTarget.dataset.cambiar));
+      : `<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>${n > 1 ? `Aprobar las ${n} versiones` : "Aprobar imagen"}</button>`}`;
+  caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => cambiarEstado(ids, evento.currentTarget.dataset.cambiar));
 }
 
 function dibujarGaleria() {
   const visibles = state.filtradas.slice(0, state.visibles);
   const fragmento = document.createDocumentFragment();
-  visibles.forEach((imagen) => fragmento.append(tarjeta(imagen)));
+  visibles.forEach((grupo) => fragmento.append(tarjeta(grupo)));
   $("#galeria").replaceChildren(fragmento);
   const hayFiltros = Boolean($("#busqueda").value.trim() || state.estado ||$("#filtro-modelo").value || $("#filtro-formato").value || $("#filtro-red").value);
-  $("#resultados").textContent = `${state.filtradas.length.toLocaleString("es-MX")} ${state.filtradas.length === 1 ? "imagen" : "imágenes"}${hayFiltros ? " encontradas" : " en el catálogo"} · ${visibles.length.toLocaleString("es-MX")} visibles`;
+  $("#resultados").textContent = `${state.filtradas.length.toLocaleString("es-MX")} ${state.filtradas.length === 1 ? "frase" : "frases"}${hayFiltros ? " encontradas" : " en el catálogo"} · ${visibles.length.toLocaleString("es-MX")} visibles`;
   $("#limpiar").hidden = !hayFiltros;
   $("#vacio").hidden = state.filtradas.length !== 0;
   $("#mostrar-mas").hidden = state.visibles >= state.filtradas.length;
@@ -387,28 +485,49 @@ function filasPublicaciones(imagen) {
   }).join("");
 }
 
-function dibujarDetalle(imagen) {
-  const frase = imagen.frase || {};
-  const fuente = frase.fuente || {};
-  const fuenteUrl = origenSeguro(fuente.url);
-  const modelo = etiquetaModelo(imagen);
-  const varianteInicial = formatoVista(imagen);
-  $("#detalle-titulo").textContent = `Imagen ${texto(imagen.imagen_id || imagen.id)}`;
+function dibujarDetalle(detalle) {
+  const frase = detalle.imagenes.find((imagen) => imagen.frase)?.frase || {};
+  const lista = versiones(detalle.imagenes);
+  detalle.versiones = lista;
+  const n = detalle.imagenes.length;
+  $("#detalle-titulo").textContent = n > 1 ? `Frase con ${n} versiones` : `Imagen ${texto(idDe(detalle.imagenes[0]))}`;
   $("#detalle-contenido").innerHTML = `
     <div class="detail-visual">
       <div class="detail-stage" id="detalle-escenario"></div>
-      <div class="variant-list" id="detalle-variantes" aria-label="Formatos disponibles">
-        ${formatos(imagen).map((formato) => `<button class="variant-button" type="button" data-formato="${escapar(formato)}">${formato === "maestra" ? "Original" : escapar(formato)}</button>`).join("")}
+      <div class="variant-list" id="detalle-variantes" aria-label="Versiones disponibles">
+        ${lista.map((version) => `<button class="variant-button" type="button" data-clave="${escapar(version.clave)}" title="Imagen ${escapar(idDe(version.imagen))}">${escapar(version.etiqueta)}</button>`).join("")}
       </div>
+      <div class="network-box" id="detalle-redes" aria-live="polite"></div>
       <div class="file-line"><span id="detalle-tamano"></span><a class="download-button" id="detalle-descargar" href="#" download>Descargar imagen</a></div>
     </div>
     <div class="detail-info">
       <div class="detail-quote">“${escapar(texto(frase.texto, "Frase no encontrada"))}”</div>
       <p class="detail-author">${escapar(texto(frase.autor, "Autor no registrado"))}</p>
       <div class="detail-status" id="detalle-estado"></div>
+      <div id="detalle-imagen"></div>
+    </div>`;
+  dibujarEstadoDetalle(detalle);
+  $("#detalle-variantes").addEventListener("click", (evento) => {
+    const boton = evento.target.closest("button[data-clave]");
+    if (boton) seleccionarVariante(boton.dataset.clave);
+  });
+  const inicial = preferenciaVista.map((formato) => lista.find((version) => version.formato === formato)).find(Boolean);
+  if (inicial) seleccionarVariante(inicial.clave);
+  else $("#detalle-escenario").innerHTML = '<div class="card-placeholder">No hay archivos de imagen registrados.</div>';
+}
+
+// Datos de la imagen a la que pertenece la versión elegida (prompt, modelo, publicaciones, IDs).
+function dibujarInfoImagen(imagen) {
+  const caja = $("#detalle-imagen");
+  if (!caja || caja.dataset.id === idDe(imagen)) return;
+  caja.dataset.id = idDe(imagen);
+  const frase = imagen.frase || {};
+  const fuente = frase.fuente || {};
+  const fuenteUrl = origenSeguro(fuente.url);
+  caja.innerHTML = `
       <div class="pill-row">${imagen.prueba ? '<span class="pill">Prueba</span>' : ""}${frase.tipo ? `<span class="pill">${escapar(frase.tipo)}</span>` : ""}</div>
-      <section class="info-section"><h3>Generación</h3><dl class="meta-grid">
-        ${meta("Modelo", modelo)}${meta("Creada", fecha(imagen.creada))}${meta("Actualizada", fecha(imagen.actualizada))}${meta("Proporción pedida", imagen.generador?.aspecto)}
+      <section class="info-section"><h3>Generación de esta versión</h3><dl class="meta-grid">
+        ${meta("Modelo", etiquetaModelo(imagen))}${meta("Creada", fecha(imagen.creada))}${meta("Actualizada", fecha(imagen.actualizada))}${meta("Proporción pedida", imagen.generador?.aspecto)}
       </dl></section>
       <section class="info-section"><h3>Prompt</h3><div class="prompt-box">${escapar(texto(imagen.generador?.prompt, "Sin prompt registrado"))}</div></section>
       <section class="info-section"><h3>Frase y origen</h3><dl class="meta-grid">
@@ -418,54 +537,55 @@ function dibujarDetalle(imagen) {
       </dl></section>
       <section class="info-section"><h3>Publicaciones</h3>${filasPublicaciones(imagen)}</section>
       <section class="info-section"><h3>Archivo</h3><dl class="meta-grid">
-        ${meta("ID de imagen", imagen.imagen_id || imagen.id, "code-text")}${meta("Ruta en bucket", imagen.ruta_bucket, "code-text")}
+        ${meta("ID de imagen", idDe(imagen), "code-text")}${meta("Ruta en bucket", imagen.ruta_bucket, "code-text")}
       </dl></section>
-      <details class="raw-data"><summary>Ver todos los metadatos</summary><pre id="detalle-json"></pre></details>
-    </div>`;
-  $("#detalle-json").textContent = JSON.stringify(imagen, null, 2);
-  dibujarEstadoDetalle(imagen);
-  $("#detalle-variantes").addEventListener("click", (evento) => {
-    const boton = evento.target.closest("button[data-formato]");
-    if (boton) seleccionarVariante(boton.dataset.formato);
-  });
-  if (varianteInicial) seleccionarVariante(varianteInicial);
-  else $("#detalle-escenario").innerHTML = '<div class="card-placeholder">No hay archivos de imagen registrados.</div>';
+      <details class="raw-data"><summary>Ver todos los metadatos</summary><pre class="detalle-json"></pre></details>`;
+  caja.querySelector(".detalle-json").textContent = JSON.stringify(imagen, null, 2);
 }
 
-function seleccionarVariante(formato) {
-  const imagen = state.detalle;
-  if (!imagen || !formatos(imagen).includes(formato)) return;
-  state.variante = formato;
+function seleccionarVariante(clave) {
+  const version = state.detalle?.versiones?.find((v) => v.clave === clave);
+  if (!version) return;
+  const { imagen, formato } = version;
+  state.variante = clave;
   $("#detalle-variantes").querySelectorAll("button").forEach((boton) => {
-    boton.classList.toggle("active", boton.dataset.formato === formato);
-    boton.setAttribute("aria-pressed", boton.dataset.formato === formato ? "true" : "false");
+    boton.classList.toggle("active", boton.dataset.clave === clave);
+    boton.setAttribute("aria-pressed", boton.dataset.clave === clave ? "true" : "false");
   });
   const info = formato === "maestra" ? imagen.maestra : imagen.variantes[formato];
   const escenario = $("#detalle-escenario");
   const vista = document.createElement("img");
-  vista.alt = `Imagen ${texto(imagen.imagen_id)} en formato ${formato}`;
+  vista.alt = `Imagen ${texto(idDe(imagen))} en formato ${formato}`;
   vista.src = urlArchivo(imagen, formato);
   vista.addEventListener("error", () => {
     escenario.innerHTML = '<div class="card-placeholder">No se pudo cargar este archivo.</div>';
   }, { once: true });
   escenario.replaceChildren(vista);
-  $("#detalle-tamano").textContent = `${texto(info.ancho)} × ${texto(info.alto)} px · ${bytes(info.bytes)}`;
+  $("#detalle-tamano").textContent = `${texto(info.ancho)} × ${texto(info.alto)} px · ${bytes(info.bytes)}${info.ajuste === "fondo_desenfocado" ? " · fondo desenfocado" : ""}`;
   $("#detalle-descargar").href = urlArchivo(imagen, formato, true);
+  dibujarRedes(formato);
+  dibujarInfoImagen(imagen);
 }
 
 async function abrirDetalle(id) {
   const dialogo = $("#detalle");
+  const grupo = grupoDe(id);
+  if (!grupo) return;
   state.detalle = null;
-  $("#detalle-titulo").textContent = "Cargando imagen…";
+  $("#detalle-titulo").textContent = "Cargando frase…";
   $("#detalle-contenido").innerHTML = '<div class="detail-loading">Cargando metadatos…</div>';
   if (!dialogo.open) dialogo.showModal();
   try {
-    const respuesta = await fetch(`/api/imagenes/${encodeURIComponent(id)}`);
-    const datos = await respuesta.json();
-    if (!respuesta.ok) throw new Error(datos.error || "No se pudo cargar la imagen.");
+    const imagenes = await Promise.all(grupo.imagenes.map(async (imagen) => {
+      const respuesta = await fetch(`/api/imagenes/${encodeURIComponent(idDe(imagen))}`);
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(datos.error || "No se pudo cargar la imagen.");
+      return datos;
+    }));
     if (!dialogo.open) return;
-    state.detalle = datos;
-    dibujarDetalle(datos);
+    imagenes.sort((a, b) => (a.creada || "").localeCompare(b.creada || ""));
+    state.detalle = { id, imagenes };
+    dibujarDetalle(state.detalle);
   } catch (error) {
     if (dialogo.open) $("#detalle-contenido").innerHTML = `<div class="detail-loading">${escapar(error.message)}</div>`;
   }
@@ -480,10 +600,12 @@ async function cargarCatalogo(recargar = false) {
     const datos = await respuesta.json();
     if (!respuesta.ok) throw new Error(datos.error || "No se pudo cargar el catálogo.");
     state.imagenes = datos.imagenes || [];
+    state.redesFormatos = datos.redes_formatos || {};
+    construirGrupos();
     $("#stat-imagenes").textContent = state.imagenes.length.toLocaleString("es-MX");
     $("#stat-frases").textContent = new Set(state.imagenes.map((imagen) => imagen.frase_id).filter(Boolean)).size.toLocaleString("es-MX");
     $("#stat-variantes").textContent = state.imagenes.reduce((total, imagen) => total + Object.keys(imagen.variantes || {}).length, 0).toLocaleString("es-MX");
-    $("#total-etiqueta").textContent = `(${state.imagenes.length.toLocaleString("es-MX")})`;
+    $("#total-etiqueta").textContent = `(${state.grupos.length.toLocaleString("es-MX")})`;
     $("#actualizacion").textContent = `Actualizado ${fecha(new Date(datos.actualizado * 1000).toISOString())} · CDMX`;
     if (datos.incompleto) {
       $("#aviso").textContent = "El catálogo supera el límite de 5,000 registros de esta vista. Ajusta MAX_DOCUMENTOS en el servidor para incluirlos todos.";
@@ -508,11 +630,11 @@ $("#filtro-estado").addEventListener("click", (evento) => {
 });
 $("#seleccion-cancelar").addEventListener("click", limpiarSeleccion);
 $("#seleccion-todas").addEventListener("click", () => {
-  state.filtradas.forEach((imagen) => state.seleccion.add(idDe(imagen)));
+  state.filtradas.forEach((grupo) => state.seleccion.add(grupo.id));
   refrescarSeleccion();
 });
-$("#seleccion-aprobar").addEventListener("click", () => cambiarEstado([...state.seleccion], "aprobada"));
-$("#seleccion-generada").addEventListener("click", () => cambiarEstado([...state.seleccion], "generada"));
+$("#seleccion-aprobar").addEventListener("click", () => cambiarEstado(idsDeGrupos([...state.seleccion]), "aprobada"));
+$("#seleccion-generada").addEventListener("click", () => cambiarEstado(idsDeGrupos([...state.seleccion]), "generada"));
 $("#limpiar").addEventListener("click", limpiarFiltros);
 $("#vacio-limpiar").addEventListener("click", limpiarFiltros);
 $("#recargar").addEventListener("click", () => cargarCatalogo(true));

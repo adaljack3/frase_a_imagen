@@ -196,8 +196,18 @@ class Repositorio:
             for imagen in imagenes:
                 imagen["frase"] = por_id.get(imagen.get("frase_id"))
             imagenes.sort(key=lambda i: i.get("creada") or "", reverse=True)
+            # Tabla red -> formato principal y alternativos (config/formatos_por_red), para el
+            # indicador de redes de cada versión. Si no se puede leer, la galería sigue sin él.
+            redes_formatos = {}
+            ruta_config = self.env.get("FIRESTORE_DOC_CONFIG_FORMATOS", "")
+            if re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", ruta_config):
+                try:
+                    redes_formatos = (self.documento(ruta_config) or {}).get("redes") or {}
+                except (ErrorExterno, OSError, json.JSONDecodeError):
+                    redes_formatos = {}
             self._catalogo = {
                 "imagenes": imagenes,
+                "redes_formatos": redes_formatos,
                 "total": len(imagenes),
                 "incompleto": imagenes_incompletas or frases_incompletas,
                 "actualizado": int(time.time()),
