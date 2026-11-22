@@ -34,6 +34,9 @@ a { color: #c6b5ff; }
 .private-badge { color: #abb4c4; font-size: .82rem; white-space: nowrap; display: flex; align-items: center; gap: 9px; }
 .private-dot { height: 7px; width: 7px; border-radius: 50%; background: #78c9ae; box-shadow: 0 0 0 4px #78c9ae1c; }
 .icon-button { border: 1px solid #394253; background: #1b2331; color: #cbd2df; height: 38px; width: 38px; border-radius: 11px; display: inline-grid; place-items: center; transition: background .2s, border-color .2s; flex: none; }
+.logout-button { border: 1px solid #394253; background: #1b2331; color: #cbd2df; height: 38px; padding: 0 13px; border-radius: 11px; display: inline-flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 600; text-decoration: none; white-space: nowrap; transition: background .2s, border-color .2s; }
+.logout-button:hover { background: #273144; border-color: #78839a; }
+.logout-button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button:hover { background: #273144; border-color: #78839a; }
 .icon-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -160,6 +163,8 @@ dialog::backdrop { background: #080d16c9; backdrop-filter: blur(6px); }
 @media (max-width: 600px) {
   .site-header { height: 72px; }
   .brand-section, .brand-divider, .private-badge { display: none; }
+  .logout-button span { display: none; }
+  .logout-button { width: 38px; padding: 0; justify-content: center; }
   .hero { margin-top: 20px; padding: 29px 23px; border-radius: 20px; }
   .hero h1 { font-size: 2.35rem; }
   .hero-stats { width: 100%; justify-content: space-around; }

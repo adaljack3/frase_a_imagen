@@ -536,6 +536,8 @@ class Manejador(BaseHTTPRequestHandler):
                 self.archivo_estatico("styles.css", "text/css; charset=utf-8")
             elif ruta.path == "/app.js":
                 self.archivo_estatico("app.js", "text/javascript; charset=utf-8")
+            elif ruta.path == "/api/sesion":
+                self.enviar({"modo": "nube" if self.verificador is not None else "local", "email": self.usuario})
             elif ruta.path == "/api/catalogo":
                 parametros = urllib.parse.parse_qs(ruta.query)
                 self.enviar(self.repositorio.catalogo(recargar=parametros.get("recargar") == ["1"]))

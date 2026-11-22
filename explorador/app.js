@@ -651,4 +651,14 @@ document.addEventListener("keydown", (evento) => {
     $("#busqueda").focus();
   }
 });
+// En Cloud Run (IAP) muestra la cuenta y el botón de cerrar sesión; en local no hay sesión.
+fetch("/api/sesion")
+  .then((respuesta) => (respuesta.ok ? respuesta.json() : null))
+  .then((sesion) => {
+    if (!sesion || sesion.modo !== "nube") return;
+    $("#modo-sesion").textContent = sesion.email || "Sesión iniciada";
+    $("#cerrar-sesion").hidden = false;
+  })
+  .catch(() => {});
+
 cargarCatalogo();

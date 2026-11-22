@@ -16,6 +16,8 @@ Desplegado el 2026-11-22 con `despliegue/desplegar_cloud_run.ps1` desde Windows.
 | Imágenes | Artifact Registry `us-central1-docker.pkg.dev/<proyecto>/explorador/explorador` (se conservan las 2 más recientes) |
 | Cuenta de servicio | `explorador-run@<proyecto>.iam.gserviceaccount.com` |
 
+**Cerrar sesión:** en la nube, el encabezado muestra tu email y el botón **Cerrar sesión**, que abre `/?gcp-iap-mode=CLEAR_LOGIN_COOKIE`, la forma oficial de IAP para borrar su cookie de sesión. La próxima visita vuelve a pasar por el login de Google. Si tu navegador sigue con la sesión de Google abierta, Google puede volver a entrar sin pedir la contraseña; para pedirla siempre, cierra también la sesión de Google. En local, el botón no aparece.
+
 La URL no cambia al publicar versiones nuevas: depende del proyecto, la región y el nombre del servicio. Para publicar cambios del código o del `.env`, haz `git pull` y vuelve a ejecutar el script.
 
 ## Por qué IAP

@@ -167,5 +167,34 @@ class VerificadorIAPTests(unittest.TestCase):
             modulo.VerificadorIAP(self.AUDIENCIA, " , ")
 
 
+class SesionTests(unittest.TestCase):
+    def consultar(self, verificador):
+        import http.client
+        import threading
+        modulo.Manejador.repositorio = modulo.Repositorio(entorno())
+        modulo.Manejador.verificador = verificador
+        servidor = modulo.ThreadingHTTPServer(("127.0.0.1", 0), modulo.Manejador)
+        hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+        hilo.start()
+        try:
+            conexion = http.client.HTTPConnection("127.0.0.1", servidor.server_address[1], timeout=5)
+            conexion.request("GET", "/api/sesion", headers={"Host": "localhost", "X-Goog-IAP-JWT-Assertion": "t"})
+            respuesta = conexion.getresponse()
+            import json
+            return respuesta.status, json.loads(respuesta.read())
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            modulo.Manejador.verificador = None
+
+    def test_sesion_local_y_nube(self):
+        self.assertEqual(self.consultar(None), (200, {"modo": "local", "email": ""}))
+
+        class Verificador:
+            def email(self, token):
+                return "yo@example.com"
+        self.assertEqual(self.consultar(Verificador()), (200, {"modo": "nube", "email": "yo@example.com"}))
+
+
 if __name__ == "__main__":
     unittest.main()

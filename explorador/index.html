@@ -19,10 +19,14 @@
         <span class="brand-section">Archivo visual</span>
       </div>
       <div class="header-actions">
-        <span class="private-badge"><span class="private-dot" aria-hidden="true"></span>Vista local</span>
+        <span class="private-badge"><span class="private-dot" aria-hidden="true"></span><span id="modo-sesion">Vista local</span></span>
         <button class="icon-button" id="recargar" type="button" aria-label="Actualizar catálogo" title="Actualizar catálogo">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>
         </button>
+        <a class="logout-button" id="cerrar-sesion" href="/?gcp-iap-mode=CLEAR_LOGIN_COOKIE" title="Cerrar sesión" aria-label="Cerrar sesión" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10"/></svg>
+          <span>Cerrar sesión</span>
+        </a>
       </div>
     </header>
 
