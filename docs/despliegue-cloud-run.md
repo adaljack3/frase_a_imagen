@@ -2,6 +2,22 @@
 
 El explorador (`explorador/`) puede vivir en Cloud Run en el mismo proyecto de GCP, con acceso solo para tu cuenta de Google. El login es el oficial de Google mediante **Identity-Aware Proxy (IAP)** activado directo en Cloud Run, sin balanceador de carga.
 
+## Despliegue actual
+
+Desplegado el 2026-11-22 con `despliegue/desplegar_cloud_run.ps1` desde Windows.
+
+| | |
+|---|---|
+| URL | https://explorador-e2lmljhgja-uc.a.run.app |
+| Proyecto y región | El de `GOOGLE_CLOUD_PROJECT_ID` en `.env`, `us-central1` |
+| Servicio de Cloud Run | `explorador` (escala a cero, 1 instancia máx., 256 MiB) |
+| Acceso | IAP con cliente OAuth propio "IAP explorador"; solo las cuentas de `EXPLORADOR_EMAILS_PERMITIDOS` |
+| Configuración | Secreto `explorador-env` en Secret Manager, montado en `/secretos/.env` |
+| Imágenes | Artifact Registry `us-central1-docker.pkg.dev/<proyecto>/explorador/explorador` (se conservan las 2 más recientes) |
+| Cuenta de servicio | `explorador-run@<proyecto>.iam.gserviceaccount.com` |
+
+La URL no cambia al publicar versiones nuevas: depende del proyecto, la región y el nombre del servicio. Para publicar cambios del código o del `.env`, haz `git pull` y vuelve a ejecutar el script.
+
 ## Por qué IAP
 
 | Opción | Login | Costo fijo | Código extra |
