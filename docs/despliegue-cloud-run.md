@@ -4,11 +4,12 @@ El explorador (`explorador/`) puede vivir en Cloud Run en el mismo proyecto de G
 
 ## Despliegue actual
 
-Desplegado el 2026-11-22 con `despliegue/desplegar_cloud_run.ps1` desde Windows.
+Desplegado el 2026-11-22 con `despliegue/desplegar_cloud_run.ps1` desde Windows. Última publicación: 2026-11-22, con el botón **Cerrar sesión** (commit 67bb419).
 
 | | |
 |---|---|
 | URL | https://explorador-e2lmljhgja-uc.a.run.app |
+| URL alterna (mismo servicio) | https://explorador-293072078236.us-central1.run.app |
 | Proyecto y región | El de `GOOGLE_CLOUD_PROJECT_ID` en `.env`, `us-central1` |
 | Servicio de Cloud Run | `explorador` (escala a cero, 1 instancia máx., 256 MiB) |
 | Acceso | IAP con cliente OAuth propio "IAP explorador"; solo las cuentas de `EXPLORADOR_EMAILS_PERMITIDOS` |
