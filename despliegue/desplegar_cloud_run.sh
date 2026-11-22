@@ -17,6 +17,7 @@ ENV_FILE="${ENV_FILE:-.env}"
 SERVICIO="${SERVICIO:-explorador}"
 REPO_AR="${REPO_AR:-explorador}"
 CUENTA_SA="${CUENTA_SA:-explorador-run}"
+SECRETO_ENV="${SECRETO_ENV:-explorador-env}"
 
 [[ -f "$ENV_FILE" ]] || { echo "No se encontró $ENV_FILE. Créalo a partir de .env.example." >&2; exit 1; }
 leer() { { grep -E "^[[:space:]]*$1=" "$ENV_FILE" || true; } | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
@@ -40,11 +41,11 @@ G=(--project "$PROYECTO" --quiet)
 
 echo "== Proyecto $PROYECTO ($NUMERO), región $REGION, servicio $SERVICIO"
 
-echo "== 1/7 APIs"
+echo "== 1/8 APIs"
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
-  cloudbuild.googleapis.com iap.googleapis.com "${G[@]}"
+  cloudbuild.googleapis.com iap.googleapis.com secretmanager.googleapis.com "${G[@]}"
 
-echo "== 2/7 Repositorio de imágenes (conserva solo las 2 más recientes)"
+echo "== 2/8 Repositorio de imágenes (conserva solo las 2 más recientes)"
 if ! gcloud artifacts repositories describe "$REPO_AR" --location "$REGION" "${G[@]}" >/dev/null 2>&1; then
   gcloud artifacts repositories create "$REPO_AR" --repository-format docker \
     --location "$REGION" --description "Imágenes del explorador" "${G[@]}"
@@ -60,7 +61,7 @@ gcloud artifacts repositories set-cleanup-policies "$REPO_AR" --location "$REGIO
   --policy "$POLITICA" --no-dry-run "${G[@]}" >/dev/null
 rm -f "$POLITICA"
 
-echo "== 3/7 Cuenta de servicio con permisos mínimos"
+echo "== 3/8 Cuenta de servicio con permisos mínimos"
 if ! gcloud iam service-accounts describe "$SA" "${G[@]}" >/dev/null 2>&1; then
   gcloud iam service-accounts create "$CUENTA_SA" --display-name "Explorador en Cloud Run" "${G[@]}"
 fi
@@ -70,24 +71,37 @@ gcloud projects add-iam-policy-binding "$PROYECTO" --member "serviceAccount:$SA"
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$SA" \
   --role roles/storage.objectViewer "${G[@]}" >/dev/null
 
-echo "== 4/7 Construir imagen con Cloud Build"
+echo "== 4/8 Subir el .env a Secret Manager ($SECRETO_ENV)"
+if ! gcloud secrets describe "$SECRETO_ENV" "${G[@]}" >/dev/null 2>&1; then
+  gcloud secrets create "$SECRETO_ENV" --replication-policy automatic "${G[@]}"
+fi
+ACTUAL="$(mktemp)"
+if gcloud secrets versions access latest --secret "$SECRETO_ENV" --out-file "$ACTUAL" "${G[@]}" >/dev/null 2>&1 \
+   && cmp -s "$ACTUAL" "$ENV_FILE"; then
+  echo "   Sin cambios: la última versión ya es igual a $ENV_FILE."
+else
+  gcloud secrets versions add "$SECRETO_ENV" --data-file "$ENV_FILE" "${G[@]}"
+fi
+rm -f "$ACTUAL"
+gcloud secrets add-iam-policy-binding "$SECRETO_ENV" --member "serviceAccount:$SA" \
+  --role roles/secretmanager.secretAccessor "${G[@]}" >/dev/null
+
+echo "== 5/8 Construir imagen con Cloud Build"
 gcloud builds submit --tag "$IMAGEN" "${G[@]}" .
 
-echo "== 5/7 Desplegar en Cloud Run (escala a cero, 1 instancia máx., IAP activado)"
+echo "== 6/8 Desplegar en Cloud Run (escala a cero, 1 instancia máx., IAP activado)"
+# El .env llega como archivo montado desde Secret Manager en /secretos/.env.
+# Como variables solo van la audiencia de IAP (calculada aquí) y los emails (por si se pasaron aparte).
 # Separador | porque la lista de emails puede llevar comas.
-VARS="^|^GOOGLE_CLOUD_PROJECT_ID=$PROYECTO|GCS_BUCKET=$BUCKET"
-for clave in GCS_PREFIJO_IMAGENES FIRESTORE_DATABASE FIRESTORE_COLECCION_FRASES \
-             FIRESTORE_COLECCION_IMAGENES FIRESTORE_SUBCOLECCION_PUBLICACIONES FIRESTORE_DOC_CONFIG_FORMATOS; do
-  VARS+="|$clave=$(leer "$clave")"
-done
-VARS+="|EXPLORADOR_IAP_AUDIENCIA=$AUDIENCIA|EXPLORADOR_EMAILS_PERMITIDOS=$EMAIL_PERMITIDO"
+VARS="^|^EXPLORADOR_IAP_AUDIENCIA=$AUDIENCIA|EXPLORADOR_EMAILS_PERMITIDOS=$EMAIL_PERMITIDO"
 gcloud run deploy "$SERVICIO" --image "$IMAGEN" --region "$REGION" \
   --service-account "$SA" --no-allow-unauthenticated --iap \
   --min-instances 0 --max-instances 1 --cpu 1 --memory 256Mi \
   --concurrency 20 --timeout 60 --cpu-throttling \
+  --set-secrets "/secretos/.env=$SECRETO_ENV:latest" \
   --set-env-vars "$VARS" "${G[@]}"
 
-echo "== 6/7 Permisos de IAP"
+echo "== 7/8 Permisos de IAP"
 gcloud beta services identity create --service iap.googleapis.com "${G[@]}" >/dev/null 2>&1 || true
 gcloud run services add-iam-policy-binding "$SERVICIO" --region "$REGION" \
   --member "serviceAccount:service-$NUMERO@gcp-sa-iap.iam.gserviceaccount.com" \
@@ -100,7 +114,7 @@ for email in "${EMAILS[@]}"; do
     --service "$SERVICIO" --region "$REGION" "${G[@]}" >/dev/null
 done
 
-echo "== 7/7 Cliente OAuth propio para IAP (necesario en proyectos sin organización)"
+echo "== 8/8 Cliente OAuth propio para IAP (necesario en proyectos sin organización)"
 if [[ -n "${IAP_OAUTH_CLIENT_ID:-}" && -n "${IAP_OAUTH_CLIENT_SECRET:-}" ]]; then
   AJUSTES="$(mktemp)"
   chmod 600 "$AJUSTES"

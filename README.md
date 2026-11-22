@@ -32,4 +32,4 @@ El servidor solo escucha en `127.0.0.1`. Lee las colecciones y el bucket indicad
 
 ### En Cloud Run
 
-El mismo explorador puede vivir en Cloud Run con acceso solo para tu cuenta de Google (login oficial con Identity-Aware Proxy, escala a cero, costo esperado 0 USD/mes). El `Dockerfile` está en la raíz y la guía, el script de despliegue y el costo estimado están en [docs/despliegue-cloud-run.md](docs/despliegue-cloud-run.md).
+El mismo explorador puede vivir en Cloud Run con acceso solo para tu cuenta de Google (login oficial con Identity-Aware Proxy, escala a cero, costo esperado 0 USD/mes). Usa el mismo `.env`: el script de despliegue lo sube a Secret Manager y Cloud Run lo monta como archivo. El `Dockerfile` está en la raíz y la guía, los scripts de despliegue (PowerShell y bash) y el costo estimado están en [docs/despliegue-cloud-run.md](docs/despliegue-cloud-run.md).

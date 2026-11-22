@@ -17,8 +17,32 @@ Con IAP la solicitud ni siquiera llega al contenedor si no iniciaste sesión con
 1. **IAP**: pide el login de Google y solo deja pasar a quien tenga `roles/iap.httpsResourceAccessor` en el servicio (tu email).
 2. **IAM de Cloud Run**: solo el agente de servicio de IAP tiene `roles/run.invoker`.
 3. **La app**: en modo `--nube` verifica en cada solicitud el JWT `X-Goog-IAP-JWT-Assertion` (firma ES256 con las llaves públicas de IAP, emisor, audiencia `/projects/NUMERO/locations/REGION/services/SERVICIO` y vigencia) y compara su email con `EXPLORADOR_EMAILS_PERMITIDOS`. No confía en la cabecera `X-Goog-Authenticated-User-Email`. Si falta la audiencia o la lista blanca, el servidor no arranca.
-4. **Cuenta de servicio propia** (`explorador-run`) sin llaves: `roles/datastore.user` en el proyecto (leer y cambiar `estado`) y `roles/storage.objectViewer` solo en el bucket.
-5. La imagen solo lleva `explorador/` y dos paquetes (`google-auth`, `cryptography`). No incluye `.env`, skills ni credenciales, y corre como usuario sin privilegios.
+4. **Cuenta de servicio propia** (`explorador-run`) sin llaves: `roles/datastore.user` en el proyecto (leer y cambiar `estado`), `roles/storage.objectViewer` solo en el bucket y `roles/secretmanager.secretAccessor` solo en el secreto `explorador-env`.
+5. La imagen solo lleva `explorador/` y dos paquetes (`google-auth`, `cryptography`). No incluye `.env`, skills ni credenciales, y corre como usuario sin privilegios. El `.env` llega aparte, desde Secret Manager.
+
+## Configuración: un solo `.env` en local y en la nube
+
+El explorador lee siempre el mismo `.env` (plantilla en `.env.example`):
+
+| | Local | Cloud Run |
+|---|---|---|
+| Comando | `python explorador/servidor.py` | `python explorador/servidor.py --nube` (lo pone el `Dockerfile`) |
+| De dónde sale el `.env` | El archivo `.env` de la raíz del repo | El secreto `explorador-env` de Secret Manager, montado como archivo en `/secretos/.env` |
+| Credenciales de Google | Tu sesión de `gcloud` | La cuenta de servicio `explorador-run` (servidor de metadatos) |
+| Quién puede entrar | Solo `127.0.0.1` | Solo vía IAP, con un email de `EXPLORADOR_EMAILS_PERMITIDOS` |
+
+En la nube, las variables de entorno con las mismas claves tienen prioridad sobre el archivo montado. El script solo pasa así `EXPLORADOR_IAP_AUDIENCIA`, que calcula con el número del proyecto. Otra ruta del archivo se indica con `--env` o `EXPLORADOR_ENV_ARCHIVO`.
+
+Cada vez que ejecutas el script de despliegue, compara tu `.env` con la última versión del secreto y sube una versión nueva solo si cambió. Luego despliega con `:latest`, así que Cloud Run usa siempre lo último que subiste. Para cambiar un valor en la nube: edita tu `.env` local y vuelve a ejecutar el script.
+
+El `.env` subido incluye `IAP_OAUTH_CLIENT_SECRET`. La app no lo usa, pero queda legible para la cuenta de servicio del explorador. Si prefieres que no esté ahí, quítalo del `.env` antes de desplegar: el script de PowerShell lo pide en pantalla cuando falta.
+
+Para ver o bajar lo que hay en Secret Manager:
+
+```powershell
+gcloud secrets versions list explorador-env
+gcloud secrets versions access latest --secret explorador-env --out-file env-nube.txt
+```
 
 ## Costo estimado
 
@@ -31,6 +55,7 @@ Para uso personal (unas cuantas visitas al día) el costo esperado es **0 USD/me
 | Artifact Registry | 0.5 GB | ~0.1 GB (se conservan solo las 2 imágenes más recientes) |
 | Cloud Build | 2,500 minutos de compilación | ~1 minuto por despliegue |
 | Firestore | 50,000 lecturas al día | Igual que el explorador local (catálogo en caché 10 min) |
+| Secret Manager | 6 versiones activas y 10,000 accesos | 1 secreto; se agrega una versión solo cuando cambia el `.env` |
 | IAP | Sin costo para este uso | |
 
 Lo que lo mantiene barato: `--min-instances 0` (escala a cero, no cobra cuando nadie entra), `--max-instances 1`, 256 MiB, CPU solo durante las solicitudes, región `us-central1` y sin balanceador. Recomendado: crea un presupuesto con alerta en 1 USD en *Facturación → Presupuestos y alertas*.
@@ -86,7 +111,7 @@ IAP_OAUTH_CLIENT_ID=...apps.googleusercontent.com
 IAP_OAUTH_CLIENT_SECRET=...
 ```
 
-Para dar acceso a más de una cuenta, sepáralas con comas. Si dejas `IAP_OAUTH_CLIENT_SECRET` vacío, el script de PowerShell lo pide sin mostrarlo. El secret solo se usa para configurar IAP: no se sube a Cloud Build, a la imagen ni a las variables de Cloud Run (`.gcloudignore` deja fuera el `.env`).
+Para dar acceso a más de una cuenta, sepáralas con comas. Si dejas `IAP_OAUTH_CLIENT_SECRET` vacío, el script de PowerShell lo pide sin mostrarlo. El `.env` no se sube a Cloud Build ni entra en la imagen (`.gcloudignore` lo deja fuera); va a Secret Manager, como se explica en "Configuración".
 
 **Windows (PowerShell):**
 
@@ -104,13 +129,14 @@ bash despliegue/desplegar_cloud_run.sh
 
 Los dos scripts leen del `.env` el proyecto, la región, el bucket, las colecciones y los tres valores anteriores, y hacen solo lo que falte:
 
-1. Habilita Cloud Run, Artifact Registry, Cloud Build e IAP.
+1. Habilita Cloud Run, Artifact Registry, Cloud Build, IAP y Secret Manager.
 2. Crea el repositorio `explorador` en Artifact Registry con limpieza automática (2 imágenes).
 3. Crea la cuenta de servicio `explorador-run` con los permisos mínimos.
-4. Construye la imagen con Cloud Build (no necesitas Docker local).
-5. Despliega el servicio `explorador` con IAP, escala a cero y las variables del `.env`.
-6. Da `run.invoker` al agente de IAP y `iap.httpsResourceAccessor` a tu email.
-7. Configura IAP con tu cliente OAuth.
+4. Sube tu `.env` al secreto `explorador-env` (solo si cambió) y deja que la cuenta de servicio lo lea.
+5. Construye la imagen con Cloud Build (no necesitas Docker local).
+6. Despliega el servicio `explorador` con IAP, escala a cero y el `.env` montado en `/secretos/.env`.
+7. Da `run.invoker` al agente de IAP y `iap.httpsResourceAccessor` a tu email.
+8. Configura IAP con tu cliente OAuth.
 
 Al final imprime la URL (`https://explorador-....run.app`). Ábrela e inicia sesión con tu cuenta. Los permisos de IAP pueden tardar de 1 a 5 minutos en propagarse.
 
@@ -140,7 +166,7 @@ gcloud run services update explorador --region us-central1 --no-iap    # quita I
 gcloud run services delete explorador --region us-central1             # borra el servicio
 ```
 
-Borrar el servicio no toca el bucket ni Firestore.
+Borrar el servicio no toca el bucket ni Firestore. El secreto se borra aparte con `gcloud secrets delete explorador-env`, y eso no se puede deshacer.
 
 ## Probar la imagen en local
 
@@ -148,9 +174,8 @@ Requiere Docker Desktop. En PowerShell, cambia los `\` del final de línea por `
 
 ```bash
 docker build -t explorador .
-docker run --rm -p 8080:8080 --env-file .env \
-  -e EXPLORADOR_IAP_AUDIENCIA=/projects/123/locations/us-central1/services/explorador \
-  -e EXPLORADOR_EMAILS_PERMITIDOS=tu@gmail.com explorador
+docker run --rm -p 8080:8080 -v "$PWD/.env:/secretos/.env:ro" \
+  -e EXPLORADOR_IAP_AUDIENCIA=/projects/123/locations/us-central1/services/explorador explorador
 ```
 
 Fuera de Cloud Run toda solicitud responde 403 porque no hay JWT de IAP ni servidor de metadatos: sirve para comprobar que arranca y que niega el acceso. Para usar el explorador en tu equipo, sigue con `python explorador/servidor.py`.

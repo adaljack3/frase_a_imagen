@@ -12,7 +12,8 @@ de gcloud; no necesita llaves de cuenta de servicio ni paquetes adicionales.
 Modo nube (Cloud Run, ver docs/despliegue-cloud-run.md):
     python explorador/servidor.py --nube
 
-Lee la configuración de las variables de entorno, escucha en 0.0.0.0:$PORT,
+Lee la configuración del .env que Cloud Run monta desde Secret Manager
+(/secretos/.env) y de las variables de entorno, escucha en 0.0.0.0:$PORT,
 obtiene el token de la cuenta de servicio del servidor de metadatos y solo
 atiende solicitudes que traigan un JWT de Identity-Aware Proxy válido cuyo
 email esté en EXPLORADOR_EMAILS_PERMITIDOS. Necesita google-auth y
@@ -57,6 +58,9 @@ OBLIGATORIAS = (
     "FIRESTORE_SUBCOLECCION_PUBLICACIONES",
 )
 OPCIONALES = ("FIRESTORE_DOC_CONFIG_FORMATOS",)
+CLAVES_NUBE = ("EXPLORADOR_IAP_AUDIENCIA", "EXPLORADOR_EMAILS_PERMITIDOS")
+# Donde el script de despliegue monta el .env guardado en Secret Manager.
+ENV_NUBE_PREDETERMINADO = Path("/secretos/.env")
 URL_TOKEN_METADATOS = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 URL_LLAVES_IAP = "https://www.gstatic.com/iap/verify/public_key"
 EMISOR_IAP = "https://cloud.google.com/iap"
@@ -68,23 +72,43 @@ class ErrorExterno(Exception):
     """Error de autenticación o de una API remota, apto para mostrar al usuario."""
 
 
-def leer_env(ruta: Path) -> dict[str, str]:
-    if not ruta.is_file():
-        raise ValueError(f"No se encontró {ruta}. Crea el archivo a partir de .env.example.")
+def leer_archivo_env(ruta: Path) -> dict[str, str]:
+    """Lee un archivo .env (CLAVE=valor por línea; si una clave se repite, gana la última)."""
     valores = {}
     for linea in ruta.read_text(encoding="utf-8-sig").splitlines():
         linea = linea.strip()
         if linea and not linea.startswith("#") and "=" in linea:
             clave, valor = linea.split("=", 1)
             valores[clave.strip()] = valor.strip()
-    return validar_config(valores, "en .env")
+    return valores
+
+
+def leer_env(ruta: Path) -> dict[str, str]:
+    if not ruta.is_file():
+        raise ValueError(f"No se encontró {ruta}. Crea el archivo a partir de .env.example.")
+    return validar_config(leer_archivo_env(ruta), "en .env")
 
 
 def leer_entorno_proceso(entorno: dict[str, str] | None = None) -> dict[str, str]:
-    """Configuración para Cloud Run: las mismas claves del .env, como variables de entorno."""
+    """Configuración solo desde variables de entorno, con las mismas claves del .env."""
+    return leer_config_nube(None, entorno)
+
+
+def leer_config_nube(ruta: Path | None, entorno: dict[str, str] | None = None) -> dict[str, str]:
+    """Configuración en Cloud Run: el .env montado desde Secret Manager más las variables de entorno.
+
+    Si `ruta` existe, se lee como el .env local. Las variables de entorno no vacías
+    con las mismas claves tienen prioridad (por ejemplo, EXPLORADOR_IAP_AUDIENCIA,
+    que calcula el script de despliegue).
+    """
     entorno = os.environ if entorno is None else entorno
-    valores = {clave: entorno.get(clave, "").strip() for clave in OBLIGATORIAS + OPCIONALES}
-    return validar_config(valores, "en las variables de entorno")
+    valores = leer_archivo_env(ruta) if ruta is not None and ruta.is_file() else {}
+    for clave in OBLIGATORIAS + OPCIONALES + CLAVES_NUBE:
+        valor = entorno.get(clave, "").strip()
+        if valor:
+            valores[clave] = valor
+    origen = f"(ni en {ruta} ni en las variables de entorno)" if ruta is not None else "en las variables de entorno"
+    return validar_config(valores, origen)
 
 
 def validar_config(valores: dict[str, str], origen: str) -> dict[str, str]:
@@ -532,7 +556,8 @@ class Manejador(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--env", type=Path, default=RAIZ / ".env", help="Ruta del archivo .env")
+    parser.add_argument("--env", type=Path, default=None,
+                        help="Ruta del .env (local: .env del repo; nube: $EXPLORADOR_ENV_ARCHIVO o /secretos/.env)")
     parser.add_argument("--puerto", type=int, default=None, help="Puerto (local: 8765; nube: $PORT o 8080)")
     parser.add_argument("--nube", action="store_true", help="Modo Cloud Run: variables de entorno, 0.0.0.0 y verificación de IAP")
     argumentos = parser.parse_args()
@@ -542,13 +567,18 @@ def main():
         parser.error("El puerto debe estar entre 1 y 65535.")
     try:
         if argumentos.nube:
-            repositorio = Repositorio(leer_entorno_proceso(), nube=True)
+            ruta_env = argumentos.env or Path(os.environ.get("EXPLORADOR_ENV_ARCHIVO") or ENV_NUBE_PREDETERMINADO)
+            if (argumentos.env or os.environ.get("EXPLORADOR_ENV_ARCHIVO")) and not ruta_env.is_file():
+                raise ValueError(f"No se encontró {ruta_env}.")
+            config = leer_config_nube(ruta_env)
+            print(f"Configuración: {ruta_env if ruta_env.is_file() else 'variables de entorno'}", flush=True)
+            repositorio = Repositorio(config, nube=True)
             Manejador.verificador = VerificadorIAP(
-                os.environ.get("EXPLORADOR_IAP_AUDIENCIA", "").strip(),
-                os.environ.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
+                config.get("EXPLORADOR_IAP_AUDIENCIA", ""),
+                config.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
             )
         else:
-            repositorio = Repositorio(leer_env(argumentos.env))
+            repositorio = Repositorio(leer_env(argumentos.env or RAIZ / ".env"))
     except ValueError as exc:
         parser.error(str(exc))
     Manejador.repositorio = repositorio

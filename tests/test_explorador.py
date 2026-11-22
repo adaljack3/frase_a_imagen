@@ -87,6 +87,21 @@ class ExploradorTests(unittest.TestCase):
         self.assertEqual(primero["imagenes"][0]["frase"]["texto"], "Una frase")
 
 
+    def test_config_nube_combina_env_montado_y_variables(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / ".env"
+            lineas = [f"{k}={v}" for k, v in entorno().items()]
+            lineas += ["EXPLORADOR_EMAILS_PERMITIDOS=viejo@example.com", "EXPLORADOR_EMAILS_PERMITIDOS=yo@example.com",
+                       "IAP_OAUTH_CLIENT_SECRET=secreto"]
+            ruta.write_text("\ufeff" + "\r\n".join(lineas) + "\r\n", encoding="utf-8")
+            valores = modulo.leer_config_nube(ruta, {"EXPLORADOR_IAP_AUDIENCIA": "/projects/1/locations/r/services/s", "GCS_BUCKET": ""})
+        self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")
+        self.assertEqual(valores["EXPLORADOR_EMAILS_PERMITIDOS"], "yo@example.com")
+        self.assertEqual(valores["EXPLORADOR_IAP_AUDIENCIA"], "/projects/1/locations/r/services/s")
+        sin_archivo = modulo.leer_config_nube(Path("/no/existe/.env"), entorno())
+        self.assertEqual(sin_archivo["GCS_BUCKET"], "bucket-prueba")
+
     def test_lee_config_de_variables_de_entorno(self):
         valores = modulo.leer_entorno_proceso({**entorno(), "OTRA": "x"})
         self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")
