@@ -39,9 +39,24 @@ La primera visita tras un rato sin uso tarda 1 a 3 segundos (arranque en frío).
 
 ## Despliegue
 
-Lo más simple es usar **Cloud Shell** (gratis, ya trae `gcloud` y sesión iniciada). También sirve Git Bash en Windows con `gcloud`. Necesitas ser propietario del proyecto.
+Hay dos scripts que hacen lo mismo:
+
+- **Windows (PowerShell):** [despliegue/desplegar_cloud_run.ps1](../despliegue/desplegar_cloud_run.ps1), desde tu copia local del repo, que ya tiene el `.env`. Necesitas el [Google Cloud CLI para Windows](https://cloud.google.com/sdk/docs/install#windows) con sesión iniciada. Docker no hace falta, porque la imagen se construye en Cloud Build.
+- **Cloud Shell o Linux/macOS (bash):** [despliegue/desplegar_cloud_run.sh](../despliegue/desplegar_cloud_run.sh). Cloud Shell es gratis y ya trae `gcloud` con sesión iniciada.
+
+En los dos casos necesitas ser propietario del proyecto.
 
 ### 1. Preparar el repo
+
+**Windows (PowerShell):**
+
+```powershell
+cd $env:USERPROFILE\OneDrive\Documentos\frase_a_imagen   # o donde tengas el repo
+git pull origin main
+gcloud auth login
+```
+
+**Cloud Shell (bash):**
 
 ```bash
 git clone https://github.com/adaljack3/frase_a_imagen.git
@@ -63,6 +78,18 @@ En modo Testing Google puede pedirte iniciar sesión de nuevo cada 7 días. Si t
 
 ### 3. Ejecutar el script
 
+**Windows (PowerShell):** el script te pide el Client secret sin mostrarlo en pantalla.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File despliegue\desplegar_cloud_run.ps1 `
+  -Email "tu@gmail.com" `
+  -ClientId "...apps.googleusercontent.com"
+```
+
+`-ExecutionPolicy Bypass` solo aplica a esa ejecución; no cambia la política de tu equipo. Para dar acceso a más de una cuenta, sepáralas con comas en `-Email`.
+
+**Cloud Shell (bash):**
+
 ```bash
 EMAIL_PERMITIDO="tu@gmail.com" \
 IAP_OAUTH_CLIENT_ID="...apps.googleusercontent.com" \
@@ -70,7 +97,7 @@ IAP_OAUTH_CLIENT_SECRET="..." \
 bash despliegue/desplegar_cloud_run.sh
 ```
 
-El script ([despliegue/desplegar_cloud_run.sh](../despliegue/desplegar_cloud_run.sh)) lee el proyecto, la región y el bucket del `.env` y hace, solo lo que falte:
+Los dos scripts leen el proyecto, la región y el bucket del `.env` y hace, solo lo que falte:
 
 1. Habilita Cloud Run, Artifact Registry, Cloud Build e IAP.
 2. Crea el repositorio `explorador` en Artifact Registry con limpieza automática (2 imágenes).
@@ -88,15 +115,20 @@ Para publicar cambios del explorador, vuelve a ejecutar el mismo comando.
 
 - Con tu cuenta: ves la galería.
 - En una ventana de incógnito con otra cuenta de Google: IAP muestra "You don't have access".
-- `curl -i https://explorador-....run.app` sin login: responde 302 hacia el login de Google, nunca la app.
+- Sin login, la URL responde 302 hacia el login de Google, nunca la app. En PowerShell:
+  `curl.exe -sI https://explorador-....run.app` (en bash, `curl -I ...`).
 
 ### Problemas comunes
 
 - **"Setting IAM permissions failed" al activar IAP** en un proyecto nuevo: vuelve a ejecutar el script; el paso 6 aplica el permiso a mano.
 - **Cloud Build falla por permisos**: en proyectos recientes Cloud Build usa la cuenta de servicio predeterminada de Compute. Dale `roles/cloudbuild.builds.builder` en *IAM*, o ejecuta `gcloud builds submit` con `--service-account`.
+- **PowerShell dice que la ejecución de scripts está deshabilitada**: usa el comando con `powershell -ExecutionPolicy Bypass -File ...` tal como está arriba.
+- **`gcloud` no se reconoce en PowerShell**: cierra y vuelve a abrir PowerShell después de instalar el Google Cloud CLI, o usa la consola "Google Cloud SDK Shell".
 - **403 "Esta cuenta no tiene acceso al explorador"**: IAP te dejó pasar pero tu email no está en `EXPLORADOR_EMAILS_PERMITIDOS`. Vuelve a ejecutar el script con el email correcto.
 
 ## Apagar o borrar
+
+Funciona igual en PowerShell y en bash:
 
 ```bash
 gcloud run services update explorador --region us-central1 --no-iap    # quita IAP (el servicio sigue privado)
@@ -106,6 +138,8 @@ gcloud run services delete explorador --region us-central1             # borra e
 Borrar el servicio no toca el bucket ni Firestore.
 
 ## Probar la imagen en local
+
+Requiere Docker Desktop. En PowerShell, cambia los `\` del final de línea por `` ` ``.
 
 ```bash
 docker build -t explorador .

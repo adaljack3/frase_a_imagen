@@ -1,0 +1,9 @@
+# Lo que `gcloud builds submit` sube a Cloud Build: solo lo que usa el Dockerfile.
+# Así nunca sube .env, imágenes locales ni otros archivos de la carpeta.
+/*
+!/Dockerfile
+!/.dockerignore
+!/requirements-nube.txt
+!/explorador/
+__pycache__/
+*.pyc
