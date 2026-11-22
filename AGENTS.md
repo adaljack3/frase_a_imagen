@@ -18,6 +18,7 @@ Según la tarea, lee estos archivos completos y sigue sus pasos como si fueran i
 | Bucket, nombres de archivo y variantes | `docs/almacenamiento-imagenes.md` |
 | Campos de Firestore (`frases`, `imagenes`, `publicaciones`, `config`) | `docs/diccionario-datos-firestore.md` |
 | Diagrama del flujo completo (frase → generador → bucket → Firestore → limpieza) | `docs/flujo.md` |
+| Desplegar el explorador en Cloud Run con acceso solo por IAP | `docs/despliegue-cloud-run.md` |
 
 Si el usuario no dice qué generador usar, pregúntale o usa ChatGPT: entrega 4:5 vertical por defecto, que sirve directo para Facebook, Threads, LinkedIn e Instagram.
 

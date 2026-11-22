@@ -3,11 +3,20 @@
 Solo permite una escritura: cambiar el campo `estado` de las imágenes
 (`generada`, `aprobada` o `descartada`) desde la galería.
 
-Uso desde la raíz del repositorio:
+Uso local, desde la raíz del repositorio:
     python explorador/servidor.py
 
-Solo escucha en 127.0.0.1. Usa el .env del repositorio y la sesión de gcloud;
-no necesita llaves de cuenta de servicio ni paquetes de Python adicionales.
+En modo local solo escucha en 127.0.0.1. Usa el .env del repositorio y la sesión
+de gcloud; no necesita llaves de cuenta de servicio ni paquetes adicionales.
+
+Modo nube (Cloud Run, ver docs/despliegue-cloud-run.md):
+    python explorador/servidor.py --nube
+
+Lee la configuración de las variables de entorno, escucha en 0.0.0.0:$PORT,
+obtiene el token de la cuenta de servicio del servidor de metadatos y solo
+atiende solicitudes que traigan un JWT de Identity-Aware Proxy válido cuyo
+email esté en EXPLORADOR_EMAILS_PERMITIDOS. Necesita google-auth y
+cryptography (requirements-nube.txt).
 """
 
 from __future__ import annotations
@@ -38,6 +47,21 @@ TIEMPO_CACHE = 600
 ESTADOS_IMAGEN = ("generada", "aprobada", "descartada")
 MAX_CAMBIOS = 500
 MAX_CUERPO = 64 * 1024
+OBLIGATORIAS = (
+    "GOOGLE_CLOUD_PROJECT_ID",
+    "GCS_BUCKET",
+    "GCS_PREFIJO_IMAGENES",
+    "FIRESTORE_DATABASE",
+    "FIRESTORE_COLECCION_FRASES",
+    "FIRESTORE_COLECCION_IMAGENES",
+    "FIRESTORE_SUBCOLECCION_PUBLICACIONES",
+)
+OPCIONALES = ("FIRESTORE_DOC_CONFIG_FORMATOS",)
+URL_TOKEN_METADATOS = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+URL_LLAVES_IAP = "https://www.gstatic.com/iap/verify/public_key"
+EMISOR_IAP = "https://cloud.google.com/iap"
+CABECERA_JWT_IAP = "X-Goog-IAP-JWT-Assertion"
+AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/[0-9]+/locations/[a-z0-9-]+/services/[a-z0-9-]+$")
 
 
 class ErrorExterno(Exception):
@@ -53,18 +77,20 @@ def leer_env(ruta: Path) -> dict[str, str]:
         if linea and not linea.startswith("#") and "=" in linea:
             clave, valor = linea.split("=", 1)
             valores[clave.strip()] = valor.strip()
-    obligatorias = (
-        "GOOGLE_CLOUD_PROJECT_ID",
-        "GCS_BUCKET",
-        "GCS_PREFIJO_IMAGENES",
-        "FIRESTORE_DATABASE",
-        "FIRESTORE_COLECCION_FRASES",
-        "FIRESTORE_COLECCION_IMAGENES",
-        "FIRESTORE_SUBCOLECCION_PUBLICACIONES",
-    )
-    faltantes = [clave for clave in obligatorias if not valores.get(clave)]
+    return validar_config(valores, "en .env")
+
+
+def leer_entorno_proceso(entorno: dict[str, str] | None = None) -> dict[str, str]:
+    """Configuración para Cloud Run: las mismas claves del .env, como variables de entorno."""
+    entorno = os.environ if entorno is None else entorno
+    valores = {clave: entorno.get(clave, "").strip() for clave in OBLIGATORIAS + OPCIONALES}
+    return validar_config(valores, "en las variables de entorno")
+
+
+def validar_config(valores: dict[str, str], origen: str) -> dict[str, str]:
+    faltantes = [clave for clave in OBLIGATORIAS if not valores.get(clave)]
     if faltantes:
-        raise ValueError("Faltan variables en .env: " + ", ".join(faltantes))
+        raise ValueError(f"Faltan variables {origen}: " + ", ".join(faltantes))
     for clave in ("FIRESTORE_COLECCION_FRASES", "FIRESTORE_COLECCION_IMAGENES", "FIRESTORE_SUBCOLECCION_PUBLICACIONES"):
         if not ID_VALIDO.fullmatch(valores[clave]):
             raise ValueError(f"El valor de {clave} no es un nombre de colección válido.")
@@ -100,9 +126,70 @@ def convertir_documento(documento: dict) -> dict:
     return datos
 
 
+class VerificadorIAP:
+    """Verifica el JWT firmado que Identity-Aware Proxy agrega a cada solicitud.
+
+    No confía en X-Goog-Authenticated-User-Email (se puede falsificar si alguien
+    llega al servicio sin pasar por IAP): valida firma ES256, emisor, audiencia
+    y vigencia, y compara el email del token con la lista blanca.
+    """
+
+    def __init__(self, audiencia: str, emails: str):
+        if not AUDIENCIA_CLOUD_RUN.fullmatch(audiencia or ""):
+            raise ValueError("EXPLORADOR_IAP_AUDIENCIA debe tener la forma /projects/NUMERO/locations/REGION/services/SERVICIO.")
+        self.audiencia = audiencia
+        self.emails = {e.strip().lower() for e in (emails or "").split(",") if e.strip()}
+        if not self.emails:
+            raise ValueError("EXPLORADOR_EMAILS_PERMITIDOS está vacío; nadie podría entrar.")
+        self._llaves: dict[str, str] = {}
+        self._llaves_hasta = 0.0
+        self._lock = threading.Lock()
+
+    def llaves(self, forzar: bool = False) -> dict[str, str]:
+        with self._lock:
+            if forzar or not self._llaves or time.monotonic() >= self._llaves_hasta:
+                with urllib.request.urlopen(URL_LLAVES_IAP, timeout=10) as respuesta:
+                    llaves = json.load(respuesta)
+                if not isinstance(llaves, dict) or not llaves:
+                    raise ErrorExterno("No se pudieron leer las llaves públicas de IAP.")
+                self._llaves = llaves
+                self._llaves_hasta = time.monotonic() + 3600
+            return self._llaves
+
+    def _decodificar(self, token: str, llaves: dict[str, str]) -> dict:
+        from google.auth import jwt  # Solo hace falta en modo nube.
+        return jwt.decode(token, certs=llaves, audience=self.audiencia, clock_skew_in_seconds=30)
+
+    def email(self, token: str) -> str:
+        """Devuelve el email autorizado o lanza PermissionError."""
+        if not token or len(token) > 8192:
+            raise PermissionError("Falta el token de IAP.")
+        from google.auth import jwt
+        try:
+            cabecera = jwt.decode_header(token)
+        except ValueError as exc:
+            raise PermissionError("Token de IAP inválido.") from exc
+        if cabecera.get("alg") != "ES256":
+            raise PermissionError("Token de IAP inválido.")
+        llaves = self.llaves()
+        if cabecera.get("kid") not in llaves:
+            llaves = self.llaves(forzar=True)  # IAP rota sus llaves.
+        try:
+            datos = self._decodificar(token, llaves)
+        except (ValueError, KeyError) as exc:
+            raise PermissionError("Token de IAP inválido.") from exc
+        if datos.get("iss") != EMISOR_IAP:
+            raise PermissionError("Token de IAP inválido.")
+        email = str(datos.get("email") or "").lower()
+        if email not in self.emails:
+            raise PermissionError("Esta cuenta no tiene acceso al explorador.")
+        return email
+
+
 class Repositorio:
-    def __init__(self, env: dict[str, str]):
+    def __init__(self, env: dict[str, str], *, nube: bool = False):
         self.env = env
+        self.nube = nube
         self._token = ""
         self._token_hasta = 0.0
         self._token_lock = threading.Lock()
@@ -118,6 +205,8 @@ class Repositorio:
         with self._token_lock:
             if not forzar and self._token and time.monotonic() < self._token_hasta:
                 return self._token
+            if self.nube:
+                return self._token_metadatos()
             comando = "gcloud auth print-access-token" if os.name == "nt" else ["gcloud", "auth", "print-access-token"]
             try:
                 resultado = subprocess.run(
@@ -131,6 +220,21 @@ class Repositorio:
                 raise ErrorExterno("gcloud no devolvió un token. Revisa tu sesión con 'gcloud auth login'.")
             self._token_hasta = time.monotonic() + 45 * 60
             return self._token
+
+    def _token_metadatos(self) -> str:
+        """Token de la cuenta de servicio de Cloud Run (se llama con _token_lock tomado)."""
+        solicitud = urllib.request.Request(URL_TOKEN_METADATOS, headers={"Metadata-Flavor": "Google"})
+        try:
+            with urllib.request.urlopen(solicitud, timeout=10) as respuesta:
+                datos = json.load(respuesta)
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ErrorExterno("No se pudo obtener el token de la cuenta de servicio.") from exc
+        self._token = str(datos.get("access_token") or "")
+        if not self._token:
+            raise ErrorExterno("El servidor de metadatos no devolvió un token.")
+        vigencia = int(datos.get("expires_in") or 300)
+        self._token_hasta = time.monotonic() + max(60, vigencia - 120)
+        return self._token
 
     def abrir(self, url: str, *, cuerpo: bytes | None = None):
         """Abre una URL autenticada; refresca una vez el token si expiró."""
@@ -271,6 +375,8 @@ class Repositorio:
 
 class Manejador(BaseHTTPRequestHandler):
     repositorio: Repositorio
+    verificador: VerificadorIAP | None = None
+    usuario = ""
     protocol_version = "HTTP/1.1"
 
     def log_message(self, formato, *args):
@@ -324,18 +430,35 @@ class Manejador(BaseHTTPRequestHandler):
         self.cabeceras(mime, len(contenido), cache="private, max-age=300", extra=extra)
         self.wfile.write(contenido)
 
-    def acceso_local(self) -> bool:
+    def acceso_permitido(self) -> bool:
+        if self.verificador is not None:
+            try:
+                self.usuario = self.verificador.email(self.headers.get(CABECERA_JWT_IAP, ""))
+            except PermissionError as exc:
+                self.enviar({"error": str(exc)}, codigo=403)
+                return False
+            except (ErrorExterno, OSError, json.JSONDecodeError) as exc:
+                self.log_message("No se pudo verificar IAP: %s", exc)
+                self.enviar({"error": "No se pudo verificar la sesión."}, codigo=503)
+                return False
+            return True
         host = self.headers.get("Host", "").split(":", 1)[0].lower()
         if host not in ("127.0.0.1", "localhost"):
             self.enviar({"error": "Solo se permite el acceso local."}, codigo=403)
             return False
         return True
 
-    def do_POST(self):
-        if not self.acceso_local():
-            return
+    def origen_permitido(self) -> bool:
         origen = urllib.parse.urlsplit(self.headers.get("Origin", ""))
-        if origen.hostname not in ("127.0.0.1", "localhost") or origen.port != self.server.server_address[1]:
+        if self.verificador is not None:
+            host = self.headers.get("Host", "").lower()
+            return origen.scheme == "https" and bool(host) and origen.netloc.lower() == host
+        return origen.hostname in ("127.0.0.1", "localhost") and origen.port == self.server.server_address[1]
+
+    def do_POST(self):
+        if not self.acceso_permitido():
+            return
+        if not self.origen_permitido():
             self.enviar({"error": "Origen no permitido."}, codigo=403)
             return
         if urllib.parse.urlsplit(self.path).path != "/api/imagenes/estado":
@@ -367,7 +490,7 @@ class Manejador(BaseHTTPRequestHandler):
             return
         try:
             resultado = self.repositorio.cambiar_estado(ids, estado)
-            self.log_message("Estado '%s' aplicado a %d imagen(es)", estado, len(ids))
+            self.log_message("Estado '%s' aplicado a %d imagen(es)%s", estado, len(ids), f" por {self.usuario}" if self.usuario else "")
             self.enviar(resultado)
         except ErrorExterno as exc:
             self.enviar({"error": str(exc)}, codigo=502)
@@ -378,7 +501,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.enviar({"error": "No se pudo guardar el cambio. Revisa la consola del servidor."}, codigo=500)
 
     def do_GET(self):
-        if not self.acceso_local():
+        if not self.acceso_permitido():
             return
         ruta = urllib.parse.urlsplit(self.path)
         partes = ruta.path.strip("/").split("/")
@@ -410,20 +533,34 @@ class Manejador(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", type=Path, default=RAIZ / ".env", help="Ruta del archivo .env")
-    parser.add_argument("--puerto", type=int, default=8765, help="Puerto local (por defecto: 8765)")
+    parser.add_argument("--puerto", type=int, default=None, help="Puerto (local: 8765; nube: $PORT o 8080)")
+    parser.add_argument("--nube", action="store_true", help="Modo Cloud Run: variables de entorno, 0.0.0.0 y verificación de IAP")
     argumentos = parser.parse_args()
+    if argumentos.puerto is None:
+        argumentos.puerto = int(os.environ.get("PORT", "8080")) if argumentos.nube else 8765
     if not 1 <= argumentos.puerto <= 65535:
         parser.error("El puerto debe estar entre 1 y 65535.")
     try:
-        repositorio = Repositorio(leer_env(argumentos.env))
+        if argumentos.nube:
+            repositorio = Repositorio(leer_entorno_proceso(), nube=True)
+            Manejador.verificador = VerificadorIAP(
+                os.environ.get("EXPLORADOR_IAP_AUDIENCIA", "").strip(),
+                os.environ.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
+            )
+        else:
+            repositorio = Repositorio(leer_env(argumentos.env))
     except ValueError as exc:
         parser.error(str(exc))
     Manejador.repositorio = repositorio
+    host = "0.0.0.0" if argumentos.nube else "127.0.0.1"
     try:
-        servidor = ThreadingHTTPServer(("127.0.0.1", argumentos.puerto), Manejador)
+        servidor = ThreadingHTTPServer((host, argumentos.puerto), Manejador)
     except OSError as exc:
         parser.error(f"No se pudo iniciar el servidor: {exc}")
-    print(f"Explorador disponible en http://127.0.0.1:{argumentos.puerto}", flush=True)
+    if argumentos.nube:
+        print(f"Explorador en modo nube escuchando en el puerto {argumentos.puerto} (acceso solo vía IAP)", flush=True)
+    else:
+        print(f"Explorador disponible en http://127.0.0.1:{argumentos.puerto}", flush=True)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:

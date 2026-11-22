@@ -1,6 +1,7 @@
 """Comprobaciones del lector REST y de los límites del proxy de imágenes."""
 
 import importlib.util
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -84,6 +85,71 @@ class ExploradorTests(unittest.TestCase):
         self.assertEqual(lector.call_count, 2)
         self.assertEqual([imagen["id"] for imagen in primero["imagenes"]], ["B", "A"])
         self.assertEqual(primero["imagenes"][0]["frase"]["texto"], "Una frase")
+
+
+    def test_lee_config_de_variables_de_entorno(self):
+        valores = modulo.leer_entorno_proceso({**entorno(), "OTRA": "x"})
+        self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")
+        self.assertNotIn("OTRA", valores)
+        with self.assertRaises(ValueError):
+            modulo.leer_entorno_proceso({})
+
+
+try:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from google.auth import crypt, jwt
+except ImportError:  # google-auth y cryptography solo hacen falta en modo nube.
+    jwt = None
+
+
+@unittest.skipIf(jwt is None, "requiere google-auth y cryptography (requirements-nube.txt)")
+class VerificadorIAPTests(unittest.TestCase):
+    AUDIENCIA = "/projects/123456/locations/us-central1/services/explorador"
+
+    def setUp(self):
+        privada = ec.generate_private_key(ec.SECP256R1())
+        pem_privada = privada.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        pem_publica = privada.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.firmante = crypt.ES256Signer.from_string(pem_privada, key_id="llave1")
+        self.verificador = modulo.VerificadorIAP(self.AUDIENCIA, "Yo@Example.com, otra@example.com")
+        self.verificador._llaves = {"llave1": pem_publica.decode()}
+        self.verificador._llaves_hasta = time.monotonic() + 3600
+
+    def token(self, **cambios):
+        ahora = int(time.time())
+        datos = {"iss": modulo.EMISOR_IAP, "aud": self.AUDIENCIA, "email": "yo@example.com",
+                 "sub": "accounts.google.com:1", "iat": ahora, "exp": ahora + 600, **cambios}
+        return jwt.encode(self.firmante, datos).decode()
+
+    def test_acepta_token_valido_de_email_permitido(self):
+        self.assertEqual(self.verificador.email(self.token()), "yo@example.com")
+
+    def test_rechaza_tokens_invalidos(self):
+        casos = {
+            "vacío": "",
+            "basura": "abc.def.ghi",
+            "otro email": self.token(email="intruso@example.com"),
+            "otra audiencia": self.token(aud="/projects/1/locations/us-central1/services/otro"),
+            "otro emisor": self.token(iss="https://accounts.google.com"),
+            "vencido": self.token(iat=int(time.time()) - 3600, exp=int(time.time()) - 1800),
+        }
+        for nombre, token in casos.items():
+            with self.subTest(nombre), self.assertRaises(PermissionError):
+                self.verificador.email(token)
+
+    def test_rechaza_firma_de_otra_llave(self):
+        ajena = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        self.firmante = crypt.ES256Signer.from_string(ajena, key_id="llave1")
+        with self.assertRaises(PermissionError):
+            self.verificador.email(self.token())
+
+    def test_exige_audiencia_y_lista_blanca(self):
+        with self.assertRaises(ValueError):
+            modulo.VerificadorIAP("", "yo@example.com")
+        with self.assertRaises(ValueError):
+            modulo.VerificadorIAP(self.AUDIENCIA, " , ")
 
 
 if __name__ == "__main__":

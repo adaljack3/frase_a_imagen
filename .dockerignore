@@ -1,0 +1,7 @@
+# Todo fuera, salvo lo que la imagen necesita.
+*
+!Dockerfile
+!requirements-nube.txt
+!explorador/
+explorador/__pycache__/
+explorador/**/*.pyc

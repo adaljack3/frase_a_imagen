@@ -29,3 +29,7 @@ python explorador/servidor.py
 Abre [http://127.0.0.1:8765](http://127.0.0.1:8765) en el navegador. Puedes elegir otro puerto con `--puerto 9000`. Detén el servidor con `Ctrl+C`.
 
 El servidor solo escucha en `127.0.0.1`. Lee las colecciones y el bucket indicados en `.env`, usa el token de la sesión de `gcloud` para acceder a Firestore y Cloud Storage, y sirve los archivos privados al navegador sin exponer el token. Los metadatos se guardan en memoria durante diez minutos; el botón de actualización fuerza una nueva lectura. La vista limita el catálogo a 5,000 documentos y avisa si se supera ese límite.
+
+### En Cloud Run
+
+El mismo explorador puede vivir en Cloud Run con acceso solo para tu cuenta de Google (login oficial con Identity-Aware Proxy, escala a cero, costo esperado 0 USD/mes). El `Dockerfile` está en la raíz y la guía, el script de despliegue y el costo estimado están en [docs/despliegue-cloud-run.md](docs/despliegue-cloud-run.md).
