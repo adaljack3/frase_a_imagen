@@ -2,16 +2,17 @@
 # Version para Windows PowerShell 5.1 o PowerShell 7. Guia: docs/despliegue-cloud-run.md
 #
 # Uso, desde la raiz del repo:
-#   powershell -ExecutionPolicy Bypass -File despliegue\desplegar_cloud_run.ps1 `
-#     -Email tu@gmail.com -ClientId 123-abc.apps.googleusercontent.com
+#   powershell -ExecutionPolicy Bypass -File despliegue\desplegar_cloud_run.ps1
 #
-# Pide el Client secret sin mostrarlo (o lo toma de $env:IAP_OAUTH_CLIENT_SECRET).
+# Toma del .env: EXPLORADOR_EMAILS_PERMITIDOS, IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET.
+# -Email y -ClientId tienen prioridad sobre el .env. Si el secret no esta en el .env,
+# lo pide sin mostrarlo.
 # Es repetible: crea solo lo que falta y en cada corrida publica una version nueva.
 # El archivo es solo ASCII a proposito, para que Windows PowerShell 5.1 lo lea bien.
 
 param(
-    [Parameter(Mandatory = $true)][string]$Email,
-    [string]$ClientId = $env:IAP_OAUTH_CLIENT_ID,
+    [string]$Email = "",
+    [string]$ClientId = "",
     [string]$EnvFile = ".env",
     [string]$Servicio = "explorador",
     [string]$Region = "",
@@ -49,7 +50,10 @@ if (-not $Region) { $Region = $envVals["GOOGLE_CLOUD_REGION"] }
 if (-not $Region) { $Region = "us-central1" }
 if (-not $Proyecto -or -not $Bucket) { throw "Faltan GOOGLE_CLOUD_PROJECT_ID o GCS_BUCKET en $EnvFile" }
 
-$Secreto = $env:IAP_OAUTH_CLIENT_SECRET
+if (-not $Email) { $Email = $envVals["EXPLORADOR_EMAILS_PERMITIDOS"] }
+if (-not $Email) { throw "Define EXPLORADOR_EMAILS_PERMITIDOS en $EnvFile o pasa -Email." }
+if (-not $ClientId) { $ClientId = $envVals["IAP_OAUTH_CLIENT_ID"] }
+$Secreto = $envVals["IAP_OAUTH_CLIENT_SECRET"]
 if ($ClientId -and -not $Secreto) {
     $seguro = Read-Host "Client secret de $ClientId" -AsSecureString
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro)
@@ -148,7 +152,7 @@ if ($ClientId -and $Secreto) {
         Remove-Item $ajustes -ErrorAction SilentlyContinue
     }
 } else {
-    Write-Host "   Omitido: pasa -ClientId y el secret (ver la guia, paso 2)."
+    Write-Host "   Omitido: define IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET en $EnvFile (ver la guia, paso 2)."
 }
 
 $Url = (& gcloud run services describe $Servicio --region $Region --format "value(status.url)" @G).Trim()

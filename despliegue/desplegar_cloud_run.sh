@@ -2,10 +2,12 @@
 # Despliega el explorador en Cloud Run con acceso solo vía Identity-Aware Proxy (IAP).
 # Guía completa, requisitos y costos: docs/despliegue-cloud-run.md
 #
-# Uso (desde la raíz del repo, en Cloud Shell o Git Bash con gcloud):
-#   EMAIL_PERMITIDO=tu@gmail.com \
-#   IAP_OAUTH_CLIENT_ID=... IAP_OAUTH_CLIENT_SECRET=... \
+# Uso (desde la raíz del repo, en Cloud Shell, Linux o macOS con gcloud):
 #   bash despliegue/desplegar_cloud_run.sh
+#
+# Toma del .env: EXPLORADOR_EMAILS_PERMITIDOS, IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET.
+# Las variables de entorno EMAIL_PERMITIDO, IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET
+# tienen prioridad sobre el .env.
 #
 # Variables opcionales: ENV_FILE (.env), SERVICIO (explorador), REGION (GOOGLE_CLOUD_REGION del .env).
 # El script es repetible: crea solo lo que falta y en cada corrida publica una versión nueva.
@@ -15,10 +17,14 @@ ENV_FILE="${ENV_FILE:-.env}"
 SERVICIO="${SERVICIO:-explorador}"
 REPO_AR="${REPO_AR:-explorador}"
 CUENTA_SA="${CUENTA_SA:-explorador-run}"
-: "${EMAIL_PERMITIDO:?Define EMAIL_PERMITIDO con la cuenta de Google que podrá entrar (varias separadas por coma).}"
 
 [[ -f "$ENV_FILE" ]] || { echo "No se encontró $ENV_FILE. Créalo a partir de .env.example." >&2; exit 1; }
-leer() { grep -E "^[[:space:]]*$1=" "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+leer() { { grep -E "^[[:space:]]*$1=" "$ENV_FILE" || true; } | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+
+EMAIL_PERMITIDO="${EMAIL_PERMITIDO:-$(leer EXPLORADOR_EMAILS_PERMITIDOS)}"
+IAP_OAUTH_CLIENT_ID="${IAP_OAUTH_CLIENT_ID:-$(leer IAP_OAUTH_CLIENT_ID)}"
+IAP_OAUTH_CLIENT_SECRET="${IAP_OAUTH_CLIENT_SECRET:-$(leer IAP_OAUTH_CLIENT_SECRET)}"
+[[ -n "$EMAIL_PERMITIDO" ]] || { echo "Define EXPLORADOR_EMAILS_PERMITIDOS en $ENV_FILE (varias cuentas separadas por coma)." >&2; exit 1; }
 
 PROYECTO="$(leer GOOGLE_CLOUD_PROJECT_ID)"
 REGION="${REGION:-$(leer GOOGLE_CLOUD_REGION)}"
@@ -104,7 +110,7 @@ if [[ -n "${IAP_OAUTH_CLIENT_ID:-}" && -n "${IAP_OAUTH_CLIENT_SECRET:-}" ]]; the
     --region "$REGION" "${G[@]}" >/dev/null
   rm -f "$AJUSTES"
 else
-  echo "   Omitido: define IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET (ver la guía, paso 2)."
+  echo "   Omitido: define IAP_OAUTH_CLIENT_ID e IAP_OAUTH_CLIENT_SECRET en $ENV_FILE (ver la guía, paso 2)."
 fi
 
 URL="$(gcloud run services describe "$SERVICIO" --region "$REGION" --format 'value(status.url)' "${G[@]}")"

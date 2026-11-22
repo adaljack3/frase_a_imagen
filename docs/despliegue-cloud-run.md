@@ -76,28 +76,33 @@ Un proyecto sin organización (cuenta Gmail) no puede usar el cliente OAuth que 
 
 En modo Testing Google puede pedirte iniciar sesión de nuevo cada 7 días. Si te molesta, publica la app en *Audience → Publish app*; con los permisos básicos (email) no requiere verificación de Google.
 
-### 3. Ejecutar el script
+### 3. Completar el `.env` y ejecutar el script
 
-**Windows (PowerShell):** el script te pide el Client secret sin mostrarlo en pantalla.
+Agrega estas tres líneas a tu `.env`, el local, que no se sube a Git:
 
-```powershell
-powershell -ExecutionPolicy Bypass -File despliegue\desplegar_cloud_run.ps1 `
-  -Email "tu@gmail.com" `
-  -ClientId "...apps.googleusercontent.com"
+```
+EXPLORADOR_EMAILS_PERMITIDOS=tu@gmail.com
+IAP_OAUTH_CLIENT_ID=...apps.googleusercontent.com
+IAP_OAUTH_CLIENT_SECRET=...
 ```
 
-`-ExecutionPolicy Bypass` solo aplica a esa ejecución; no cambia la política de tu equipo. Para dar acceso a más de una cuenta, sepáralas con comas en `-Email`.
+Para dar acceso a más de una cuenta, sepáralas con comas. Si dejas `IAP_OAUTH_CLIENT_SECRET` vacío, el script de PowerShell lo pide sin mostrarlo. El secret solo se usa para configurar IAP: no se sube a Cloud Build, a la imagen ni a las variables de Cloud Run (`.gcloudignore` deja fuera el `.env`).
 
-**Cloud Shell (bash):**
+**Windows (PowerShell):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File despliegue\desplegar_cloud_run.ps1
+```
+
+`-ExecutionPolicy Bypass` solo aplica a esa ejecución; no cambia la política de tu equipo. `-Email` y `-ClientId` permiten pasar otros valores sin editar el `.env`.
+
+**Cloud Shell, Linux o macOS (bash):**
 
 ```bash
-EMAIL_PERMITIDO="tu@gmail.com" \
-IAP_OAUTH_CLIENT_ID="...apps.googleusercontent.com" \
-IAP_OAUTH_CLIENT_SECRET="..." \
 bash despliegue/desplegar_cloud_run.sh
 ```
 
-Los dos scripts leen el proyecto, la región y el bucket del `.env` y hace, solo lo que falte:
+Los dos scripts leen del `.env` el proyecto, la región, el bucket, las colecciones y los tres valores anteriores, y hacen solo lo que falte:
 
 1. Habilita Cloud Run, Artifact Registry, Cloud Build e IAP.
 2. Crea el repositorio `explorador` en Artifact Registry con limpieza automática (2 imágenes).
