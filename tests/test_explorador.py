@@ -335,6 +335,7 @@ class ValidacionIdTests(unittest.TestCase):
                 modulo.Manejador.imagen(falso, imagen_id, formato, False)
                 self.assertEqual(falso.enviado, (404, {"error": "Imagen no encontrada."}))
 
+    @unittest.skipIf(jwt is None, "requiere google-auth (requirements-nube.txt)")
     def test_rechaza_algoritmo_distinto_de_es256(self):
         verificador = modulo.VerificadorIAP("/projects/1/locations/r/services/s", "yo@example.com")
         with patch("google.auth.jwt.decode_header", return_value={"alg": "RS256"}), \
