@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY requirements-nube.txt .
-RUN pip install --no-compile -r requirements-nube.txt
+RUN pip install --no-compile --only-binary :all: -r requirements-nube.txt
 
 # Solo el explorador: sin .env, sin skills, sin credenciales.
 COPY explorador/ explorador/
