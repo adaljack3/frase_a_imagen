@@ -73,6 +73,8 @@ URL_LLAVES_IAP = "https://www.gstatic.com/iap/verify/public_key"
 EMISOR_IAP = "https://cloud.google.com/iap"
 CABECERA_JWT_IAP = "X-Goog-IAP-JWT-Assertion"
 TOKEN_IAP_INVALIDO = "Token de IAP inválido."
+IMAGEN_NO_ENCONTRADA = "Imagen no encontrada."
+RUTA_NO_ENCONTRADA = "Ruta no encontrada."
 # re.ASCII: \d solo acepta dígitos 0-9, como los números de proyecto de Google.
 AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/\d+/locations/[a-z0-9-]+/services/[a-z0-9-]+$", re.ASCII)
 
@@ -470,12 +472,12 @@ class Manejador(BaseHTTPRequestHandler):
 
     def imagen(self, imagen_id: str, formato: str, descargar: bool):
         if not ID_VALIDO.fullmatch(imagen_id) or not FORMATO_VALIDO.fullmatch(formato):
-            self.enviar({"error": "Imagen no encontrada."}, codigo=404)
+            self.enviar({"error": IMAGEN_NO_ENCONTRADA}, codigo=404)
             return
         coleccion = self.repositorio.env["FIRESTORE_COLECCION_IMAGENES"]
         imagen = self.repositorio.documento(f"{coleccion}/{imagen_id}")
         if imagen is None:
-            self.enviar({"error": "Imagen no encontrada."}, codigo=404)
+            self.enviar({"error": IMAGEN_NO_ENCONTRADA}, codigo=404)
             return
         try:
             objeto, mime = self.repositorio.uri_archivo(imagen, formato)
@@ -548,7 +550,7 @@ class Manejador(BaseHTTPRequestHandler):
         if not self.origen_permitido():
             return "Origen no permitido.", 403
         if urllib.parse.urlsplit(self.path).path != "/api/imagenes/estado":
-            return "Ruta no encontrada.", 404
+            return RUTA_NO_ENCONTRADA, 404
         if not self.headers.get("Content-Type", "").startswith("application/json"):
             return "Se esperaba JSON.", 415
         if not 0 < self.longitud_cuerpo() <= MAX_CUERPO:
@@ -596,17 +598,17 @@ class Manejador(BaseHTTPRequestHandler):
         """/api/imagenes/<id> (detalle) y /api/imagenes/<id>/archivos/<formato> (archivo)."""
         partes = ruta.path.strip("/").split("/")
         if len(partes) not in (3, 5) or partes[:2] != ["api", "imagenes"] or not ID_VALIDO.fullmatch(partes[2]):
-            self.enviar({"error": "Ruta no encontrada."}, codigo=404)
+            self.enviar({"error": RUTA_NO_ENCONTRADA}, codigo=404)
             return
         imagen_id = partes[2]
         if len(partes) == 3:
             detalle = self.repositorio.detalle(imagen_id)
-            self.enviar(detalle if detalle else {"error": "Imagen no encontrada."}, codigo=200 if detalle else 404)
+            self.enviar(detalle if detalle else {"error": IMAGEN_NO_ENCONTRADA}, codigo=200 if detalle else 404)
         elif partes[3] == "archivos" and FORMATO_VALIDO.fullmatch(partes[4]):
             parametros = urllib.parse.parse_qs(ruta.query)
             self.imagen(imagen_id, partes[4], descargar=parametros.get("descargar") == ["1"])
         else:
-            self.enviar({"error": "Ruta no encontrada."}, codigo=404)
+            self.enviar({"error": RUTA_NO_ENCONTRADA}, codigo=404)
 
 
 def puerto_de(argumentos, parser) -> int:
