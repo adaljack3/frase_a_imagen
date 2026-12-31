@@ -642,7 +642,7 @@ $("#seleccion-aprobar").addEventListener("click", () => enSegundoPlano(cambiarEs
 $("#seleccion-generada").addEventListener("click", () => enSegundoPlano(cambiarEstado(idsDeGrupos([...state.seleccion]), "generada")));
 $("#limpiar").addEventListener("click", limpiarFiltros);
 $("#vacio-limpiar").addEventListener("click", limpiarFiltros);
-$("#recargar").addEventListener("click", () => cargarCatalogo(true));
+$("#recargar").addEventListener("click", () => enSegundoPlano(cargarCatalogo(true)));
 $("#mostrar-mas").addEventListener("click", () => { state.visibles += porPagina; dibujarGaleria(); });
 $("#cerrar-detalle").addEventListener("click", () => $("#detalle").close());
 $("#detalle").addEventListener("click", (evento) => { if (evento.target === $("#detalle")) $("#detalle").close(); });
@@ -666,4 +666,4 @@ fetch("/api/sesion")
   })
   .catch(() => {});
 
-cargarCatalogo();
+enSegundoPlano(cargarCatalogo());
