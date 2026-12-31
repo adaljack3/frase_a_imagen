@@ -32,7 +32,7 @@ Si el usuario no dice qué generador usar, pregúntale o usa ChatGPT: entrega 4:
 
 Las skills están escritas para Claude Code. Las equivalencias son:
 
-- **Claude in Chrome** (`mcp__claude-in-chrome__*`): se usa para abrir Gemini o ChatGPT con la sesión del usuario, escribir el prompt y descargar la imagen. Usa la herramienta de navegador o de control del equipo que tengas, en el Chrome donde el usuario ya inició sesión. Si no tienes ninguna, pide al usuario que genere y descargue la imagen siguiendo el paso "Generar" de la skill, y continúa desde "Subir al bucket" con el archivo que te dé. No escribas contraseñas ni inicies sesión por el usuario.
+- **Claude in Chrome** (`mcp__claude-in-chrome__*`): Claude Code lo usa para abrir una pestaña nueva con Gemini o ChatGPT con la sesión del usuario, escribir el prompt y descargar la imagen. **En Codex, la pestaña nueva se abre con el plugin de ChatGPT** en el Chrome donde el usuario ya inició sesión, y con él se hacen los mismos pasos (y se cierran las pestañas al final). Si no tienes ninguna, pide al usuario que genere y descargue la imagen siguiendo el paso "Generar" de la skill, y continúa desde "Subir al bucket" con el archivo que te dé. No escribas contraseñas ni inicies sesión por el usuario.
 - **Requisitos de la skill:** valen igual. Hacen falta la sesión de Google o de ChatGPT en Chrome, las descargas de Chrome sin la opción "Preguntar dónde guardar", `gcloud` con sesión iniciada, Python con Pillow y el `.env`.
 - **Subida y registro:** usa el script compartido, que no depende de Claude:
 

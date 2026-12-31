@@ -4,6 +4,7 @@ Cómo se convierte una frase en una imagen publicada: desde el archivo de frases
 
 > **Regla:** si cambia cualquier paso del flujo (generador, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, borrado local, cierre de pestañas, etc.), **actualiza este diagrama en el mismo cambio**. Ver [Mantener el diagrama al día](#mantener-el-diagrama-al-día).
 
+Última revisión: 2026-11-16, navegador según el agente: Claude in Chrome con Claude Code, plugin de ChatGPT con Codex.
 Última revisión: 2026-11-22 (el explorador corre local o en Cloud Run con acceso solo por IAP; en la nube lee el mismo `.env` desde Secret Manager; ver `docs/despliegue-cloud-run.md`).
 
 ## Vista general
@@ -18,16 +19,16 @@ flowchart TD
     E -- "Gemini (o el usuario lo pide)" --> G1
     E -- "ChatGPT (por defecto, 4:5)" --> C1
 
-    subgraph GEM [Gemini · gemini.google.com/images]
-        G1[Abrir pestaña nueva con Claude in Chrome<br/>chat nuevo = limpiar memoria] --> G2[Elegir Aspect ratio si hace falta<br/>1:1, 9:16, 3:4, 4:3, 16:9 · sin 4:5]
+    subgraph GEM [Gemini]
+        G1["Abrir pestaña nueva en Chrome<br/>Claude Code: Claude in Chrome<br/>Codex: plugin de ChatGPT<br/>chat nuevo = limpiar memoria"] --> G2[Elegir Aspect ratio si hace falta<br/>1:1, 9:16, 3:4, 4:3, 16:9 · sin 4:5]
         G2 --> G3[Escribir prompt y Enter<br/>esperar ~20 s]
         G3 --> G4{¿Generó imagen?}
         G4 -- Sí --> G5[Revisar texto en captura]
         G5 --> G6[Download full size image]
     end
 
-    subgraph GPT [ChatGPT · chatgpt.com]
-        C1[Abrir pestaña nueva con Claude in Chrome<br/>chat nuevo] --> C2[Escribir prompt y Enter<br/>proporción en el prompt si no es 4:5]
+    subgraph GPT [ChatGPT]
+        C1["Abrir pestaña nueva en Chrome<br/>Claude Code: Claude in Chrome<br/>Codex: plugin de ChatGPT<br/>chat nuevo"] --> C2[Escribir prompt y Enter<br/>proporción en el prompt si no es 4:5]
         C2 --> C3[Esperar ~40 s · Thinking]
         C3 --> C4{¿Generó imagen?}
         C4 -- Sí --> C5[Revisar texto en captura<br/>Redimensionar opcional: 1:1, 3:4, 9:16]
@@ -51,7 +52,7 @@ flowchart TD
     CFG --> S[[subir_imagen.py]]
 
     S --> P1
-    subgraph SCRIPT [scripts/subir_imagen.py]
+    subgraph SCRIPT [subir_imagen.py]
         P1[Calcular frase_id = 12 hex de SHA-256<br/>e imagen_id = ULID] --> P2["Recortar y escalar variantes<br/>solo las que pierden ≤ 10 %<br/>o las de --variantes · JPG calidad 90"]
         P2 --> P3[gcloud storage cp a<br/>gs://GCS_BUCKET/imagenes/imagen_id/<br/>maestra.ext + variantes<br/>metadatos: frase_id, imagen_id, formato]
         P3 --> P4[Firestore REST:<br/>frases/frase_id · conserva creada si ya existía<br/>imagenes/imagen_id · estado generada]
@@ -116,13 +117,13 @@ Cada imagen regenerada (por ejemplo con Redimensionar) es una imagen aparte: mis
 
 ```mermaid
 flowchart LR
-    subgraph GCS ["Bucket gs://GCS_BUCKET (hoy publicaredes-media)"]
+    subgraph GCS ["Bucket (GCS_BUCKET)"]
         direction TB
         M["imagenes/{imagen_id}/maestra.png|jpg"]
         VV["imagenes/{imagen_id}/4x5_1080x1350.jpg<br/>3x4_1080x1440.jpg · 1x1 · 9x16 · 16x9"]
     end
 
-    subgraph FS ["Firestore (default) · publicaredes-youtube-0dr9"]
+    subgraph FS ["Firestore"]
         direction TB
         F["frases/{frase_id}<br/>texto, autor, obra, fuente, tipo, creada"]
         I["imagenes/{imagen_id}<br/>frase_id, bucket, ruta_bucket, estado,<br/>generador, maestra, variantes,<br/>redes_pendientes, redes_publicadas, fechas_publicacion"]
@@ -139,6 +140,7 @@ flowchart LR
 ```
 
 - `subir_imagen.py` escribe `frases` e `imagenes`. **No** crea documentos en `publicaciones`: se crean al programar la publicación, con estado `pendiente` → `programada` → `publicada` (o `fallida` / `omitida`).
+- El bucket hoy es `gs://publicaredes-media` y la base de Firestore es `(default)` en el proyecto `publicaredes-youtube-0dr9`.
 - El nombre del bucket se lee siempre de `GCS_BUCKET` en `.env`; ya cambió una vez (antes era `publicaredes-youtube-0dr9-frase-imagenes`, borrado el 2026-11-10).
 - Campos y tipos completos en [diccionario-datos-firestore.md](diccionario-datos-firestore.md); bucket y nombres de archivo en [almacenamiento-imagenes.md](almacenamiento-imagenes.md).
 
