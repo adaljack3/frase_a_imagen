@@ -73,7 +73,8 @@ URL_LLAVES_IAP = "https://www.gstatic.com/iap/verify/public_key"
 EMISOR_IAP = "https://cloud.google.com/iap"
 CABECERA_JWT_IAP = "X-Goog-IAP-JWT-Assertion"
 TOKEN_IAP_INVALIDO = "Token de IAP inválido."
-AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/\d+/locations/[a-z0-9-]+/services/[a-z0-9-]+$")
+# re.ASCII: \d solo acepta dígitos 0-9, como los números de proyecto de Google.
+AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/\d+/locations/[a-z0-9-]+/services/[a-z0-9-]+$", re.ASCII)
 
 
 class ErrorExterno(Exception):
