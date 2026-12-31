@@ -290,7 +290,7 @@ function tarjeta(grupo) {
   envoltura.dataset.id = id;
   boton.addEventListener("click", (evento) => {
     if (state.seleccion.size || evento.shiftKey || evento.ctrlKey || evento.metaKey) marcar(id, evento.shiftKey);
-    else abrirDetalle(id);
+    else enSegundoPlano(abrirDetalle(id));
   });
   const casilla = document.createElement("button");
   casilla.type = "button";
