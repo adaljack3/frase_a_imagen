@@ -30,8 +30,8 @@ jobs:
 
       - name: Instalar dependencias
         run: |
-          python -m pip install --require-hashes --only-binary=:all: -r requirements-nube.txt
-          python -m pip install pytest==9.2.0 pytest-cov==7.1.0
+          python -m pip install --require-hashes --only-binary=:all: \
+            -r requirements-nube.txt -r requirements-pruebas.txt
 
       - name: Correr pruebas con cobertura
         run: python -m pytest --cov --cov-report=xml:coverage.xml --cov-report=term

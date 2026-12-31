@@ -43,6 +43,6 @@ GitHub Actions ([.github/workflows/sonarcloud.yml](.github/workflows/sonarcloud.
 Para correr las pruebas en tu equipo:
 
 ```powershell
-python -m pip install -r requirements-nube.txt pytest pytest-cov
+python -m pip install --require-hashes -r requirements-nube.txt -r requirements-pruebas.txt
 python -m pytest --cov --cov-report=term
 ```

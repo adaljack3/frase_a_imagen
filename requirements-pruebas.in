@@ -1,0 +1,5 @@
+# Solo para CI y pruebas locales: pytest con cobertura.
+# Para regenerar requirements-pruebas.txt:
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements-pruebas.txt requirements-pruebas.in
+pytest==9.2.0
+pytest-cov==7.1.0
