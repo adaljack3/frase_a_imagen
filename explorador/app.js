@@ -180,9 +180,17 @@ function dibujarRedes(formato) {
     return;
   }
   const lista = redesDeFormato(formato);
-  caja.innerHTML = `<span class="network-label">Redes para esta versión</span>${lista.length
-    ? `<div class="network-list">${lista.map(({ red, preferida }) => `<span class="net-chip${preferida ? " preferred" : ""}" title="${preferida ? "Formato preferido de esta red" : "Esta red también lo admite"}">${escapar(nombresRed[red] || red)}<small>${preferida ? "preferida" : "también"}</small></span>`).join("")}</div>`
-    : '<p class="muted">Ninguna red configurada usa este formato.</p>'}`;
+  const contenido = lista.length
+    ? `<div class="network-list">${lista.map(chipRed).join("")}</div>`
+    : '<p class="muted">Ninguna red configurada usa este formato.</p>';
+  caja.innerHTML = `<span class="network-label">Redes para esta versión</span>${contenido}`;
+}
+
+function chipRed({ red, preferida }) {
+  const clase = preferida ? "net-chip preferred" : "net-chip";
+  const titulo = preferida ? "Formato preferido de esta red" : "Esta red también lo admite";
+  const tipo = preferida ? "preferida" : "también";
+  return `<span class="${clase}" title="${titulo}">${escapar(nombresRed[red] || red)}<small>${tipo}</small></span>`;
 }
 
 function contarEstados() {
@@ -395,10 +403,17 @@ function conVersiones(ids) {
   const frases = new Set();
   ids.forEach((id) => {
     const imagen = state.imagenes.find((i) => idDe(i) === id);
-    if (imagen && imagen.frase_id) frases.add(imagen.frase_id);
+    if (imagen?.frase_id) frases.add(imagen.frase_id);
   });
   const hermanas = state.imagenes.filter((i) => frases.has(i.frase_id)).map(idDe);
   return [...new Set([...ids, ...hermanas])];
+}
+
+// "aprobada"/"aprobadas" o "marcada(s) como <estado>", según cuántas imágenes cambiaron.
+function verboEstado(estado, n) {
+  if (estado === "aprobada") return n === 1 ? "aprobada" : "aprobadas";
+  const plural = n === 1 ? "" : "s";
+  return `marcada${plural} como ${nombresEstado[estado]}`;
 }
 
 async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
@@ -418,13 +433,15 @@ async function cambiarEstado(ids, estado, { esDeshacer = false } = {}) {
     for (let i = 0; i < cambiar.length; i += 500) await enviarEstado(cambiar.slice(i, i + 500), estado);
     if (!esDeshacer) cambiar.forEach((id) => { const imagen = porId.get(id); if (imagen) state.seleccion.delete(claveGrupo(imagen)); });
     const n = cambiar.length;
-    const verbo = estado === "aprobada" ? (n === 1 ? "aprobada" : "aprobadas") : `marcada${n === 1 ? "" : "s"} como ${nombresEstado[estado]}`;
+    const verbo = verboEstado(estado, n);
     const deshacer = esDeshacer ? null : async () => {
       const grupos = new Map();
       anteriores.forEach((previo, id) => grupos.set(previo, [...(grupos.get(previo) || []), id]));
       for (const [previo, grupo] of grupos) await cambiarEstado(grupo, previo, { esDeshacer: true });
     };
-    avisar(esDeshacer ? "Cambio deshecho" : `${n.toLocaleString("es-MX")} ${n === 1 ? "imagen" : "imágenes"} ${verbo}`, deshacer);
+    const sustantivo = n === 1 ? "imagen" : "imágenes";
+    const mensaje = esDeshacer ? "Cambio deshecho" : `${n.toLocaleString("es-MX")} ${sustantivo} ${verbo}`;
+    avisar(mensaje, deshacer);
   } catch (error) {
     aplicarLocal(anteriores);
     avisar(`${error.message} No se cambió nada.`);
@@ -440,10 +457,15 @@ function dibujarEstadoDetalle(detalle) {
   const estado = estadoGrupo(detalle.imagenes);
   const ids = detalle.imagenes.map(idDe);
   const n = ids.length;
+  let boton;
+  if (estado === "aprobada") {
+    boton = '<button class="secondary-button small" type="button" data-cambiar="generada">Regresar a generada</button>';
+  } else {
+    const etiqueta = n > 1 ? `Aprobar las ${n} versiones` : "Aprobar imagen";
+    boton = `<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>${etiqueta}</button>`;
+  }
   caja.innerHTML = `<span class="pill ${escapar(estado)}">${escapar(estado)}</span>
-    ${estado === "aprobada"
-      ? '<button class="secondary-button small" type="button" data-cambiar="generada">Regresar a generada</button>'
-      : `<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>${n > 1 ? `Aprobar las ${n} versiones` : "Aprobar imagen"}</button>`}`;
+    ${boton}`;
   caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => enSegundoPlano(cambiarEstado(ids, evento.currentTarget.dataset.cambiar)));
 }
 
@@ -467,7 +489,16 @@ function limpiarFiltros() {
 }
 
 function meta(etiqueta, valor, clase = "") {
-  return `<dt>${escapar(etiqueta)}</dt><dd${clase ? ` class="${clase}"` : ""}>${escapar(texto(valor))}</dd>`;
+  const atributo = clase ? ` class="${clase}"` : "";
+  return `<dt>${escapar(etiqueta)}</dt><dd${atributo}>${escapar(texto(valor))}</dd>`;
+}
+
+// Fecha de publicación, fecha programada o formato, lo primero que exista.
+function detallePublicacion(publicacion) {
+  if (publicacion.publicada) return `Publicada: ${fecha(publicacion.publicada)}`;
+  if (publicacion.programada_para) return `Programada: ${fecha(publicacion.programada_para)}`;
+  if (publicacion.formato) return `Formato: ${publicacion.formato}`;
+  return "";
 }
 
 function filasPublicaciones(imagen) {
@@ -481,12 +512,12 @@ function filasPublicaciones(imagen) {
   if (!publicaciones.length) return '<p class="muted">Sin publicaciones registradas.</p>';
   return publicaciones.map((publicacion) => {
     const enlace = origenSeguro(publicacion.url);
-    const fechaPublicacion = publicacion.publicada ? `Publicada: ${fecha(publicacion.publicada)}` :
-      publicacion.programada_para ? `Programada: ${fecha(publicacion.programada_para)}` :
-      publicacion.formato ? `Formato: ${publicacion.formato}` : "";
+    const fechaPublicacion = detallePublicacion(publicacion);
+    const lineaFecha = fechaPublicacion ? `<small>${escapar(fechaPublicacion)}</small>` : "";
+    const lineaEnlace = enlace ? `<small><a href="${escapar(enlace)}" target="_blank" rel="noopener noreferrer">Ver publicación</a></small>` : "";
     return `<div class="publication"><strong>${escapar(texto(publicacion.red, publicacion.id))}</strong><span class="pill ${escapar(publicacion.estado || "")}">${escapar(texto(publicacion.estado, "sin estado"))}</span>
-      ${fechaPublicacion ? `<small>${escapar(fechaPublicacion)}</small>` : ""}
-      ${enlace ? `<small><a href="${escapar(enlace)}" target="_blank" rel="noopener noreferrer">Ver publicación</a></small>` : ""}</div>`;
+      ${lineaFecha}
+      ${lineaEnlace}</div>`;
   }).join("");
 }
 
@@ -657,13 +688,18 @@ document.addEventListener("keydown", (evento) => {
   }
 });
 // En Cloud Run (IAP) muestra la cuenta y el botón de cerrar sesión; en local no hay sesión.
-fetch("/api/sesion")
-  .then((respuesta) => (respuesta.ok ? respuesta.json() : null))
-  .then((sesion) => {
-    if (!sesion || sesion.modo !== "nube") return;
+async function mostrarSesion() {
+  try {
+    const respuesta = await fetch("/api/sesion");
+    const sesion = respuesta.ok ? await respuesta.json() : null;
+    if (sesion?.modo !== "nube") return;
     $("#modo-sesion").textContent = sesion.email || "Sesión iniciada";
     $("#cerrar-sesion").hidden = false;
-  })
-  .catch(() => {});
+  } catch {
+    // Sin sesión (modo local o error de red): se queda la etiqueta "Vista local".
+  }
+}
 
-enSegundoPlano(cargarCatalogo());
+// app.js se carga como módulo (type="module"), así que admite await de nivel superior.
+// La sesión y el catálogo se piden en paralelo, como antes.
+await Promise.all([mostrarSesion(), cargarCatalogo()]);
