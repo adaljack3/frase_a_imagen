@@ -262,9 +262,19 @@ class RutasTests(unittest.TestCase):
         return respuesta.status, datos
 
     def test_get_estaticos_y_api(self):
-        for ruta in ("/", "/index.html", "/styles.css", "/app.js"):
+        import http.client
+        estaticos = {"/": ("text/html", b"<!doctype html>"), "/index.html": ("text/html", b"<!doctype html>"),
+                     "/styles.css": ("text/css", b":root"), "/app.js": ("text/javascript", b"use strict")}
+        for ruta, (tipo, inicio) in estaticos.items():
             with self.subTest(ruta):
-                self.assertEqual(self.pedir("GET", ruta)[0], 200)
+                conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
+                conexion.request("GET", ruta, headers={"Host": f"127.0.0.1:{self.puerto}"})
+                respuesta = conexion.getresponse()
+                cuerpo = respuesta.read()
+                conexion.close()
+                self.assertEqual(respuesta.status, 200)
+                self.assertTrue(respuesta.getheader("Content-Type").startswith(tipo))
+                self.assertIn(inicio, cuerpo[:200])
         self.assertEqual(self.pedir("GET", "/api/catalogo?recargar=1"), (200, {"imagenes": [], "recargar": True}))
         self.assertEqual(self.pedir("GET", "/api/imagenes/abc"), (200, {"id": "abc"}))
         self.assertEqual(self.pedir("GET", "/api/imagenes/nada"), (404, {"error": "Imagen no encontrada."}))
@@ -397,7 +407,7 @@ class ArranqueTests(unittest.TestCase):
                 repositorio = modulo.repositorio_nube(ruta)
             self.assertIsInstance(repositorio, modulo.Repositorio)
             self.assertIsInstance(modulo.Manejador.verificador, modulo.VerificadorIAP)
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "No se encontró"):
                 modulo.repositorio_nube(modulo.RAIZ / "no-existe.env")
         finally:
             ruta.unlink()
