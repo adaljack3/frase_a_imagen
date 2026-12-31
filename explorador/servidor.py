@@ -520,7 +520,7 @@ class Manejador(BaseHTTPRequestHandler):
             self.enviar({"error": str(exc)}, codigo=502)
         except ValueError as exc:
             self.enviar({"error": str(exc)}, codigo=409)
-        except (OSError, json.JSONDecodeError) as exc:
+        except OSError as exc:
             self.log_message("Error interno: %s", exc)
             self.enviar({"error": "No se pudo guardar el cambio. Revisa la consola del servidor."}, codigo=500)
 

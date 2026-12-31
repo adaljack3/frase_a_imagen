@@ -20,6 +20,11 @@ function texto(valor, fallback = "—") {
   return valor === null || valor === undefined || valor === "" ? fallback : String(valor);
 }
 
+// Lanza una promesa sin esperarla y deja registrado cualquier error que se escape.
+function enSegundoPlano(promesa) {
+  promesa.catch((error) => console.error(error));
+}
+
 function escapar(valor) {
   return String(valor ?? "").replace(/[&<>"']/g, (caracter) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -285,7 +290,7 @@ function tarjeta(grupo) {
   envoltura.dataset.id = id;
   boton.addEventListener("click", (evento) => {
     if (state.seleccion.size || evento.shiftKey || evento.ctrlKey || evento.metaKey) marcar(id, evento.shiftKey);
-    else abrirDetalle(id);
+    else enSegundoPlano(abrirDetalle(id));
   });
   const casilla = document.createElement("button");
   casilla.type = "button";
@@ -302,7 +307,7 @@ function tarjeta(grupo) {
     rapido.className = "card-quick-approve";
     rapido.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar';
     rapido.setAttribute("aria-label", `Aprobar: ${texto(frase.texto, id)}`);
-    rapido.addEventListener("click", () => cambiarEstado(grupo.imagenes.map(idDe), "aprobada"));
+    rapido.addEventListener("click", () => enSegundoPlano(cambiarEstado(grupo.imagenes.map(idDe), "aprobada")));
     const capa = document.createElement("div");
     capa.className = "card-overlay";
     capa.append(rapido);
@@ -356,7 +361,7 @@ function avisar(mensaje, deshacer = null) {
   $("#toast-texto").textContent = mensaje;
   const boton = $("#toast-deshacer");
   boton.hidden = !deshacer;
-  boton.onclick = deshacer ? () => { $("#toast").hidden = true; deshacer(); } : null;
+  boton.onclick = deshacer ? () => { $("#toast").hidden = true; enSegundoPlano(deshacer()); } : null;
   $("#toast").hidden = false;
   temporizadorToast = setTimeout(() => { $("#toast").hidden = true; }, deshacer ? 7000 : 4500);
 }
@@ -439,7 +444,7 @@ function dibujarEstadoDetalle(detalle) {
     ${estado === "aprobada"
       ? '<button class="secondary-button small" type="button" data-cambiar="generada">Regresar a generada</button>'
       : `<button class="approve-button" type="button" data-cambiar="aprobada"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>${n > 1 ? `Aprobar las ${n} versiones` : "Aprobar imagen"}</button>`}`;
-  caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => cambiarEstado(ids, evento.currentTarget.dataset.cambiar));
+  caja.querySelector("[data-cambiar]").addEventListener("click", (evento) => enSegundoPlano(cambiarEstado(ids, evento.currentTarget.dataset.cambiar)));
 }
 
 function dibujarGaleria() {
@@ -468,7 +473,7 @@ function meta(etiqueta, valor, clase = "") {
 function filasPublicaciones(imagen) {
   let publicaciones = imagen.publicaciones || [];
   if (!publicaciones.length) {
-    publicaciones = [...redes(imagen)].sort().map((red) => ({
+    publicaciones = [...redes(imagen)].sort((a, b) => a.localeCompare(b)).map((red) => ({
       red, estado: (imagen.redes_publicadas || []).includes(red) ? "publicada" : "pendiente",
       ...imagen.fechas_publicacion?.[red],
     }));
@@ -633,11 +638,11 @@ $("#seleccion-todas").addEventListener("click", () => {
   state.filtradas.forEach((grupo) => state.seleccion.add(grupo.id));
   refrescarSeleccion();
 });
-$("#seleccion-aprobar").addEventListener("click", () => cambiarEstado(idsDeGrupos([...state.seleccion]), "aprobada"));
-$("#seleccion-generada").addEventListener("click", () => cambiarEstado(idsDeGrupos([...state.seleccion]), "generada"));
+$("#seleccion-aprobar").addEventListener("click", () => enSegundoPlano(cambiarEstado(idsDeGrupos([...state.seleccion]), "aprobada")));
+$("#seleccion-generada").addEventListener("click", () => enSegundoPlano(cambiarEstado(idsDeGrupos([...state.seleccion]), "generada")));
 $("#limpiar").addEventListener("click", limpiarFiltros);
 $("#vacio-limpiar").addEventListener("click", limpiarFiltros);
-$("#recargar").addEventListener("click", () => cargarCatalogo(true));
+$("#recargar").addEventListener("click", () => enSegundoPlano(cargarCatalogo(true)));
 $("#mostrar-mas").addEventListener("click", () => { state.visibles += porPagina; dibujarGaleria(); });
 $("#cerrar-detalle").addEventListener("click", () => $("#detalle").close());
 $("#detalle").addEventListener("click", (evento) => { if (evento.target === $("#detalle")) $("#detalle").close(); });
@@ -661,4 +666,4 @@ fetch("/api/sesion")
   })
   .catch(() => {});
 
-cargarCatalogo();
+enSegundoPlano(cargarCatalogo());
