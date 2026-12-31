@@ -35,3 +35,14 @@ El servidor solo escucha en `127.0.0.1`. Lee las colecciones y el bucket indicad
 El explorador también está desplegado en Cloud Run, en https://explorador-e2lmljhgja-uc.a.run.app, con acceso solo para tu cuenta de Google (login oficial con Identity-Aware Proxy, escala a cero, costo esperado 0 USD/mes). En la nube, el encabezado muestra tu cuenta y un botón **Cerrar sesión**. Usa el mismo `.env`: el script de despliegue lo sube a Secret Manager y Cloud Run lo monta como archivo. El `Dockerfile` está en la raíz y la guía, los scripts de despliegue (PowerShell y bash) y el costo estimado están en [docs/despliegue-cloud-run.md](docs/despliegue-cloud-run.md).
 
 <!-- Cambio mínimo para disparar el análisis de SonarCloud. -->
+
+## Pruebas y análisis de SonarCloud
+
+GitHub Actions ([.github/workflows/sonarcloud.yml](.github/workflows/sonarcloud.yml)) corre las pruebas con cobertura en cada push a `main` y en cada pull request, y manda el reporte a SonarCloud con la configuración de [sonar-project.properties](sonar-project.properties). Necesita el secreto `SONAR_TOKEN` en GitHub y el **Automatic Analysis** desactivado en SonarCloud (Administration > Analysis Method).
+
+Para correr las pruebas en tu equipo:
+
+```powershell
+python -m pip install -r requirements-nube.txt pytest pytest-cov
+python -m pytest --cov --cov-report=term
+```

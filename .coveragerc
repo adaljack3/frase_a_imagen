@@ -1,0 +1,6 @@
+# Cobertura de pytest-cov (python -m pytest --cov).
+[run]
+source = .
+omit =
+    tests/*
+relative_files = True

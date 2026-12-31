@@ -12,3 +12,8 @@ venv/
 
 # Salidas locales
 output/
+
+# Cobertura
+.coverage
+coverage.xml
+htmlcov/
