@@ -204,5 +204,131 @@ class SesionTests(unittest.TestCase):
         self.assertEqual(self.consultar(Verificador()), (200, {"modo": "nube", "email": "yo@example.com"}))
 
 
+
+class RepositorioFalso:
+    """Repositorio en memoria para probar las rutas HTTP sin tocar GCP."""
+
+    def catalogo(self, recargar=False):
+        return {"imagenes": [], "recargar": recargar}
+
+    def detalle(self, imagen_id):
+        if imagen_id == "falla":
+            raise KeyError(imagen_id)
+        if imagen_id == "externo":
+            raise modulo.ErrorExterno("externo")
+        return None if imagen_id == "nada" else {"id": imagen_id}
+
+    def cambiar_estado(self, ids, estado):
+        errores = {"conflicto": ValueError("conflicto"), "externo": modulo.ErrorExterno("externo"), "disco": OSError("disco")}
+        if ids[0] in errores:
+            raise errores[ids[0]]
+        return {"ids": ids, "estado": estado}
+
+
+class RutasTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        modulo.Manejador.repositorio = RepositorioFalso()
+        modulo.Manejador.verificador = None
+        cls.log_original = modulo.Manejador.log_message
+        modulo.Manejador.log_message = lambda *args, **kwargs: None
+        cls.imagen_original = modulo.Manejador.imagen
+        modulo.Manejador.imagen = lambda self, imagen_id, formato, descargar=False: self.enviar(
+            {"imagen": imagen_id, "formato": formato, "descargar": descargar})
+        cls.servidor = modulo.ThreadingHTTPServer(("127.0.0.1", 0), modulo.Manejador)
+        cls.puerto = cls.servidor.server_address[1]
+        threading.Thread(target=cls.servidor.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.servidor.shutdown()
+        cls.servidor.server_close()
+        modulo.Manejador.log_message = cls.log_original
+        modulo.Manejador.imagen = cls.imagen_original
+
+    def pedir(self, metodo, ruta, cuerpo=None, cabeceras=None):
+        import http.client
+        import json
+        conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
+        todas = {"Host": f"127.0.0.1:{self.puerto}", "Origin": f"http://127.0.0.1:{self.puerto}", "Content-Type": "application/json"}
+        todas.update(cabeceras or {})
+        conexion.request(metodo, ruta, body=cuerpo, headers=todas)
+        respuesta = conexion.getresponse()
+        datos = respuesta.read()
+        conexion.close()
+        if respuesta.getheader("Content-Type", "").startswith("application/json"):
+            datos = json.loads(datos)
+        return respuesta.status, datos
+
+    def test_get_estaticos_y_api(self):
+        for ruta in ("/", "/index.html", "/styles.css", "/app.js"):
+            with self.subTest(ruta):
+                self.assertEqual(self.pedir("GET", ruta)[0], 200)
+        self.assertEqual(self.pedir("GET", "/api/catalogo?recargar=1"), (200, {"imagenes": [], "recargar": True}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/abc"), (200, {"id": "abc"}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/nada"), (404, {"error": "Imagen no encontrada."}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/falla")[0], 500)
+        self.assertEqual(self.pedir("GET", "/api/imagenes/externo"), (502, {"error": "externo"}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/abc/archivos/4x5?descargar=1"),
+                         (200, {"imagen": "abc", "formato": "4x5", "descargar": True}))
+        for ruta in ("/otra", "/api/imagenes/a%20b", "/api/imagenes/abc/otra/4x5", "/api/imagenes/abc/archivos/.."):
+            with self.subTest(ruta):
+                self.assertEqual(self.pedir("GET", ruta), (404, {"error": "Ruta no encontrada."}))
+
+    def test_post_cambia_estado_y_valida(self):
+        ruta = "/api/imagenes/estado"
+        self.assertEqual(self.pedir("POST", ruta, b'{"ids":["a","a","b"],"estado":"aprobada"}'),
+                         (200, {"ids": ["a", "b"], "estado": "aprobada"}))
+        casos = {
+            b'{"ids":["a"],"estado":"malo"}': (400, "Estado no permitido."),
+            b'{"ids":[],"estado":"aprobada"}': (400, "Envía entre 1 y 500 imágenes."),
+            b'{"ids":["a b"],"estado":"aprobada"}': (400, "Hay un ID de imagen inválido."),
+            b"no es json": (400, "Solicitud inválida."),
+            b'{"ids":["conflicto"],"estado":"aprobada"}': (409, "conflicto"),
+            b'{"ids":["externo"],"estado":"aprobada"}': (502, "externo"),
+            b'{"ids":["disco"],"estado":"aprobada"}': (500, "No se pudo guardar el cambio. Revisa la consola del servidor."),
+        }
+        for cuerpo, (codigo, mensaje) in casos.items():
+            with self.subTest(cuerpo):
+                self.assertEqual(self.pedir("POST", ruta, cuerpo), (codigo, {"error": mensaje}))
+
+    def test_post_rechaza_antes_de_leer(self):
+        ruta = "/api/imagenes/estado"
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Origin": "https://otro.example"}), (403, {"error": "Origen no permitido."}))
+        self.assertEqual(self.pedir("POST", "/otra", b"{}"), (404, {"error": "Ruta no encontrada."}))
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Content-Type": "text/plain"}), (415, {"error": "Se esperaba JSON."}))
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Content-Length": "abc"}), (400, {"error": "Solicitud inválida."}))
+
+
+class ArranqueTests(unittest.TestCase):
+    def test_puerto_por_defecto_y_rango(self):
+        import argparse
+        parser = argparse.ArgumentParser()
+        with patch.dict(modulo.os.environ, {"PORT": "9090"}):
+            self.assertEqual(modulo.puerto_de(argparse.Namespace(puerto=None, nube=True), parser), 9090)
+        self.assertEqual(modulo.puerto_de(argparse.Namespace(puerto=None, nube=False), parser), 8765)
+        with patch.object(parser, "error", side_effect=SystemExit) as error, self.assertRaises(SystemExit):
+            modulo.puerto_de(argparse.Namespace(puerto=70000, nube=False), parser)
+        error.assert_called_once()
+
+    def test_repositorio_nube_lee_env_del_repo(self):
+        import tempfile
+        variables = {**entorno(), "EXPLORADOR_IAP_AUDIENCIA": "/projects/1/locations/r/services/s",
+                     "EXPLORADOR_EMAILS_PERMITIDOS": "yo@example.com"}
+        with tempfile.NamedTemporaryFile("w", dir=modulo.RAIZ, suffix=".env", delete=False) as archivo:
+            archivo.write("\n".join(f"{k}={v}" for k, v in variables.items()))
+        ruta = Path(archivo.name)
+        try:
+            with patch("builtins.print"):
+                repositorio = modulo.repositorio_nube(ruta)
+            self.assertIsInstance(repositorio, modulo.Repositorio)
+            self.assertIsInstance(modulo.Manejador.verificador, modulo.VerificadorIAP)
+            with self.assertRaises(ValueError):
+                modulo.repositorio_nube(modulo.RAIZ / "no-existe.env")
+        finally:
+            ruta.unlink()
+            modulo.Manejador.verificador = None
+
 if __name__ == "__main__":
     unittest.main()
