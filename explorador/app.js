@@ -468,7 +468,7 @@ function meta(etiqueta, valor, clase = "") {
 function filasPublicaciones(imagen) {
   let publicaciones = imagen.publicaciones || [];
   if (!publicaciones.length) {
-    publicaciones = [...redes(imagen)].sort().map((red) => ({
+    publicaciones = [...redes(imagen)].sort((a, b) => a.localeCompare(b)).map((red) => ({
       red, estado: (imagen.redes_publicadas || []).includes(red) ? "publicada" : "pendiente",
       ...imagen.fechas_publicacion?.[red],
     }));
