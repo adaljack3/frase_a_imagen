@@ -1,0 +1,62 @@
+# Corre las pruebas con cobertura y manda el resultado a SonarCloud.
+# Requiere el secreto SONAR_TOKEN en GitHub y el Automatic Analysis
+# desactivado en SonarCloud (ver README, sección "Análisis de SonarCloud").
+name: SonarCloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# Si llega un push nuevo a la misma rama, cancela el análisis anterior para
+# que un reporte viejo no se publique después del nuevo.
+concurrency:
+  group: sonarcloud-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas-y-analisis:
+    name: Pruebas, cobertura y análisis
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar el código (historial completo para Sonar)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Instalar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --require-hashes --only-binary=:all: \
+            -r requirements-nube.txt -r requirements-pruebas.txt
+
+      - name: Correr pruebas con cobertura
+        run: python -m pytest --cov --cov-report=xml:coverage.xml --cov-report=term
+
+      # En PR desde forks GitHub no entrega el secreto: ahí solo corren las pruebas.
+      # El token solo llega a estos dos pasos, no a pip ni a pytest.
+      - name: Revisar si hay SONAR_TOKEN
+        id: token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "hay=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No hay secreto SONAR_TOKEN: se omite el análisis de SonarCloud."
+          fi
+
+      - name: Análisis de SonarCloud
+        if: steps.token.outputs.hay == 'true'
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
