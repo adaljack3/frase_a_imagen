@@ -164,8 +164,9 @@ class VerificadorIAPTests(unittest.TestCase):
         ajena = ec.generate_private_key(ec.SECP256R1()).private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
         self.firmante = crypt.ES256Signer.from_string(ajena, key_id="llave1")
+        token = self.token()
         with self.assertRaises(PermissionError):
-            self.verificador.email(self.token())
+            self.verificador.email(token)
 
     def test_exige_audiencia_y_lista_blanca(self):
         with self.assertRaises(ValueError):
@@ -202,6 +203,215 @@ class SesionTests(unittest.TestCase):
                 return "yo@example.com"
         self.assertEqual(self.consultar(Verificador()), (200, {"modo": "nube", "email": "yo@example.com"}))
 
+
+
+class RepositorioFalso:
+    """Repositorio en memoria para probar las rutas HTTP sin tocar GCP."""
+
+    def catalogo(self, recargar=False):
+        return {"imagenes": [], "recargar": recargar}
+
+    def detalle(self, imagen_id):
+        if imagen_id == "falla":
+            raise KeyError(imagen_id)
+        if imagen_id == "externo":
+            raise modulo.ErrorExterno("externo")
+        return None if imagen_id == "nada" else {"id": imagen_id}
+
+    def cambiar_estado(self, ids, estado):
+        errores = {"conflicto": ValueError("conflicto"), "externo": modulo.ErrorExterno("externo"), "disco": OSError("disco")}
+        if ids[0] in errores:
+            raise errores[ids[0]]
+        return {"ids": ids, "estado": estado}
+
+
+class RutasTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        modulo.Manejador.repositorio = RepositorioFalso()
+        modulo.Manejador.verificador = None
+        cls.log_original = modulo.Manejador.log_message
+        modulo.Manejador.log_message = lambda *args, **kwargs: None
+        cls.imagen_original = modulo.Manejador.imagen
+        modulo.Manejador.imagen = lambda self, imagen_id, formato, descargar=False: self.enviar(
+            {"imagen": imagen_id, "formato": formato, "descargar": descargar})
+        cls.servidor = modulo.ThreadingHTTPServer(("127.0.0.1", 0), modulo.Manejador)
+        cls.puerto = cls.servidor.server_address[1]
+        threading.Thread(target=cls.servidor.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.servidor.shutdown()
+        cls.servidor.server_close()
+        modulo.Manejador.log_message = cls.log_original
+        modulo.Manejador.imagen = cls.imagen_original
+
+    def pedir(self, metodo, ruta, cuerpo=None, cabeceras=None):
+        import http.client
+        import json
+        conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
+        todas = {"Host": f"127.0.0.1:{self.puerto}", "Origin": f"http://127.0.0.1:{self.puerto}", "Content-Type": "application/json"}
+        todas.update(cabeceras or {})
+        conexion.request(metodo, ruta, body=cuerpo, headers=todas)
+        respuesta = conexion.getresponse()
+        datos = respuesta.read()
+        conexion.close()
+        if respuesta.getheader("Content-Type", "").startswith("application/json"):
+            datos = json.loads(datos)
+        return respuesta.status, datos
+
+    def test_get_estaticos_y_api(self):
+        import http.client
+        estaticos = {"/": ("text/html", b"<!doctype html>"), "/index.html": ("text/html", b"<!doctype html>"),
+                     "/styles.css": ("text/css", b":root"), "/app.js": ("text/javascript", b"use strict")}
+        for ruta, (tipo, inicio) in estaticos.items():
+            with self.subTest(ruta):
+                conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=5)
+                conexion.request("GET", ruta, headers={"Host": f"127.0.0.1:{self.puerto}"})
+                respuesta = conexion.getresponse()
+                cuerpo = respuesta.read()
+                conexion.close()
+                self.assertEqual(respuesta.status, 200)
+                self.assertTrue(respuesta.getheader("Content-Type").startswith(tipo))
+                self.assertIn(inicio, cuerpo[:200])
+        self.assertEqual(self.pedir("GET", "/api/catalogo?recargar=1"), (200, {"imagenes": [], "recargar": True}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/abc"), (200, {"id": "abc"}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/nada"), (404, {"error": "Imagen no encontrada."}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/falla")[0], 500)
+        self.assertEqual(self.pedir("GET", "/api/imagenes/externo"), (502, {"error": "externo"}))
+        self.assertEqual(self.pedir("GET", "/api/imagenes/abc/archivos/4x5?descargar=1"),
+                         (200, {"imagen": "abc", "formato": "4x5", "descargar": True}))
+        for ruta in ("/otra", "/api/imagenes/a%20b", "/api/imagenes/abc/otra/4x5", "/api/imagenes/abc/archivos/.."):
+            with self.subTest(ruta):
+                self.assertEqual(self.pedir("GET", ruta), (404, {"error": "Ruta no encontrada."}))
+
+    def test_post_cambia_estado_y_valida(self):
+        ruta = "/api/imagenes/estado"
+        self.assertEqual(self.pedir("POST", ruta, b'{"ids":["a","a","b"],"estado":"aprobada"}'),
+                         (200, {"ids": ["a", "b"], "estado": "aprobada"}))
+        casos = {
+            b'{"ids":["a"],"estado":"malo"}': (400, "Estado no permitido."),
+            b'{"ids":[],"estado":"aprobada"}': (400, "Envía entre 1 y 500 imágenes."),
+            b'{"ids":["a b"],"estado":"aprobada"}': (400, "Hay un ID de imagen inválido."),
+            b"no es json": (400, "Solicitud inválida."),
+            b'{"ids":["conflicto"],"estado":"aprobada"}': (409, "conflicto"),
+            b'{"ids":["externo"],"estado":"aprobada"}': (502, "externo"),
+            b'{"ids":["disco"],"estado":"aprobada"}': (500, "No se pudo guardar el cambio. Revisa la consola del servidor."),
+        }
+        for cuerpo, (codigo, mensaje) in casos.items():
+            with self.subTest(cuerpo):
+                self.assertEqual(self.pedir("POST", ruta, cuerpo), (codigo, {"error": mensaje}))
+
+    def test_post_rechaza_antes_de_leer(self):
+        ruta = "/api/imagenes/estado"
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Origin": "https://otro.example"}), (403, {"error": "Origen no permitido."}))
+        self.assertEqual(self.pedir("POST", "/otra", b"{}"), (404, {"error": "Ruta no encontrada."}))
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Content-Type": "text/plain"}), (415, {"error": "Se esperaba JSON."}))
+        self.assertEqual(self.pedir("POST", ruta, b"{}", {"Content-Length": "abc"}), (400, {"error": "Solicitud inválida."}))
+
+
+class ValidacionIdTests(unittest.TestCase):
+    def test_detalle_rechaza_ids_que_cambian_la_ruta(self):
+        repositorio = modulo.Repositorio(entorno())
+        with patch.object(repositorio, "documento") as documento, patch.object(repositorio, "listar") as listar:
+            for imagen_id in ("../frases/otro", "a/b", "", "x" * 129):
+                with self.subTest(imagen_id=imagen_id):
+                    self.assertIsNone(repositorio.detalle(imagen_id))
+        documento.assert_not_called()
+        listar.assert_not_called()
+
+    def test_detalle_valido_consulta_imagen_frase_y_publicaciones(self):
+        repositorio = modulo.Repositorio(entorno())
+        documentos = {"imagenes/A1": {"frase_id": "F1"}, "frases/F1": {"texto": "Hola"}}
+        publicaciones = [{"id": "p2", "red": "x"}, {"id": "p1", "red": "instagram"}]
+        with patch.object(repositorio, "documento", side_effect=documentos.get), \
+                patch.object(repositorio, "listar", return_value=(publicaciones, None)) as listar:
+            detalle = repositorio.detalle("A1")
+        self.assertEqual(detalle["frase"], {"texto": "Hola"})
+        self.assertEqual([p["red"] for p in detalle["publicaciones"]], ["instagram", "x"])
+        listar.assert_called_once_with("imagenes/A1/publicaciones")
+
+    def test_archivo_rechaza_id_o_formato_invalido(self):
+        class Falso:
+            enviado = None
+            repositorio = None
+
+            def enviar(self, datos, codigo=200):
+                self.enviado = (codigo, datos)
+        for imagen_id, formato in (("../x", "4x5"), ("A1", "../x")):
+            with self.subTest(imagen_id=imagen_id, formato=formato):
+                falso = Falso()
+                modulo.Manejador.imagen(falso, imagen_id, formato, False)
+                self.assertEqual(falso.enviado, (404, {"error": "Imagen no encontrada."}))
+
+    @unittest.skipIf(jwt is None, "requiere google-auth (requirements-nube.txt)")
+    def test_rechaza_algoritmo_distinto_de_es256(self):
+        verificador = modulo.VerificadorIAP("/projects/1/locations/r/services/s", "yo@example.com")
+        with patch("google.auth.jwt.decode_header", return_value={"alg": "RS256"}), \
+                self.assertRaisesRegex(PermissionError, modulo.TOKEN_IAP_INVALIDO):
+            verificador.email("a.b.c")
+
+    def test_validar_cambio_estado(self):
+        self.assertEqual(modulo.validar_cambio_estado({"ids": ["a", "a"], "estado": "aprobada"}), (["a"], "aprobada"))
+        for datos in (None, [], {"ids": ["a"]}, {"ids": "a", "estado": "aprobada"}, {"ids": ["../x"], "estado": "aprobada"}):
+            with self.subTest(datos=datos), self.assertRaises(ValueError):
+                modulo.validar_cambio_estado(datos)
+
+
+class ArranqueTests(unittest.TestCase):
+    def test_puerto_por_defecto_y_rango(self):
+        import argparse
+        parser = argparse.ArgumentParser()
+        with patch.dict(modulo.os.environ, {"PORT": "9090"}):
+            self.assertEqual(modulo.puerto_de(argparse.Namespace(puerto=None, nube=True), parser), 9090)
+        self.assertEqual(modulo.puerto_de(argparse.Namespace(puerto=None, nube=False), parser), 8765)
+        with patch.object(parser, "error", side_effect=SystemExit) as error, self.assertRaises(SystemExit):
+            modulo.puerto_de(argparse.Namespace(puerto=70000, nube=False), parser)
+        error.assert_called_once()
+
+    def test_main_local_arranca_y_se_detiene(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", dir=modulo.RAIZ, suffix=".env", delete=False) as archivo:
+            archivo.write("\n".join(f"{k}={v}" for k, v in entorno().items()))
+        ruta = Path(archivo.name)
+
+        class ServidorFalso:
+            def __init__(self, direccion, manejador):
+                self.direccion = direccion
+                self.cerrado = False
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                self.cerrado = True
+        try:
+            with patch.object(modulo.sys, "argv", ["servidor.py", "--env", str(ruta), "--puerto", "8123"]), \
+                    patch.object(modulo, "ThreadingHTTPServer", ServidorFalso), patch("builtins.print") as imprimir:
+                modulo.main()
+            imprimir.assert_called_once_with("Explorador disponible en http://127.0.0.1:8123", flush=True)
+            self.assertIsInstance(modulo.Manejador.repositorio, modulo.Repositorio)
+        finally:
+            ruta.unlink()
+
+    def test_repositorio_nube_lee_env_del_repo(self):
+        import tempfile
+        variables = {**entorno(), "EXPLORADOR_IAP_AUDIENCIA": "/projects/1/locations/r/services/s",
+                     "EXPLORADOR_EMAILS_PERMITIDOS": "yo@example.com"}
+        with tempfile.NamedTemporaryFile("w", dir=modulo.RAIZ, suffix=".env", delete=False) as archivo:
+            archivo.write("\n".join(f"{k}={v}" for k, v in variables.items()))
+        ruta = Path(archivo.name)
+        try:
+            with patch("builtins.print"):
+                repositorio = modulo.repositorio_nube(ruta)
+            self.assertIsInstance(repositorio, modulo.Repositorio)
+            self.assertIsInstance(modulo.Manejador.verificador, modulo.VerificadorIAP)
+            with self.assertRaisesRegex(ValueError, "No se encontró"):
+                modulo.repositorio_nube(modulo.RAIZ / "no-existe.env")
+        finally:
+            ruta.unlink()
+            modulo.Manejador.verificador = None
 
 if __name__ == "__main__":
     unittest.main()

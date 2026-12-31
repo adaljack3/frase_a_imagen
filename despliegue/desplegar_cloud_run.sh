@@ -20,7 +20,7 @@ CUENTA_SA="${CUENTA_SA:-explorador-run}"
 SECRETO_ENV="${SECRETO_ENV:-explorador-env}"
 
 [[ -f "$ENV_FILE" ]] || { echo "No se encontró $ENV_FILE. Créalo a partir de .env.example." >&2; exit 1; }
-leer() { { grep -E "^[[:space:]]*$1=" "$ENV_FILE" || true; } | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
+leer() { local clave="$1"; { grep -E "^[[:space:]]*${clave}=" "$ENV_FILE" || true; } | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
 
 EMAIL_PERMITIDO="${EMAIL_PERMITIDO:-$(leer EXPLORADOR_EMAILS_PERMITIDOS)}"
 IAP_OAUTH_CLIENT_ID="${IAP_OAUTH_CLIENT_ID:-$(leer IAP_OAUTH_CLIENT_ID)}"

@@ -42,6 +42,27 @@ jobs:
       - name: Correr pruebas con cobertura
         run: python -m pytest --cov --cov-report=xml:coverage.xml --cov-report=term
 
+      # Node se descarga de nodejs.org y se verifica con su SHA-256 publicado,
+      # igual que las acciones fijadas por commit.
+      - name: Instalar Node
+        env:
+          NODE_VERSION: "22.24.0"
+          NODE_SHA256: "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"
+        run: |
+          archivo="node-v${NODE_VERSION}-linux-x64.tar.xz"
+          curl --proto "=https" --tlsv1.2 -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${archivo}"
+          echo "${NODE_SHA256}  ${archivo}" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/node"
+          tar -xJf "$archivo" -C "$RUNNER_TEMP/node" --strip-components=1
+          rm "$archivo"
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+
+      - name: Correr pruebas JS con cobertura
+        run: |
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run test:cobertura
+
       # En PR desde forks GitHub no entrega el secreto: ahí solo corren las pruebas.
       # El token solo llega a estos dos pasos, no a pip ni a pytest.
       - name: Revisar si hay SONAR_TOKEN

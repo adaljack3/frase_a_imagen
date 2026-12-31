@@ -46,3 +46,10 @@ Para correr las pruebas en tu equipo:
 python -m pip install --require-hashes -r requirements-nube.txt -r requirements-pruebas.txt
 python -m pytest --cov --cov-report=term
 ```
+
+Las pruebas del explorador web (`explorador/app.js`) corren en Node 22 con jsdom, y c8 mide su cobertura (`coverage-js/lcov.info`, que también lee SonarCloud):
+
+```powershell
+npm ci --ignore-scripts
+npm run test:cobertura
+```
