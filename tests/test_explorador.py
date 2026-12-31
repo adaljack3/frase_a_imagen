@@ -301,6 +301,53 @@ class RutasTests(unittest.TestCase):
         self.assertEqual(self.pedir("POST", ruta, b"{}", {"Content-Length": "abc"}), (400, {"error": "Solicitud inválida."}))
 
 
+class ValidacionIdTests(unittest.TestCase):
+    def test_detalle_rechaza_ids_que_cambian_la_ruta(self):
+        repositorio = modulo.Repositorio(entorno())
+        with patch.object(repositorio, "documento") as documento, patch.object(repositorio, "listar") as listar:
+            for imagen_id in ("../frases/otro", "a/b", "", "x" * 129):
+                with self.subTest(imagen_id=imagen_id):
+                    self.assertIsNone(repositorio.detalle(imagen_id))
+        documento.assert_not_called()
+        listar.assert_not_called()
+
+    def test_detalle_valido_consulta_imagen_frase_y_publicaciones(self):
+        repositorio = modulo.Repositorio(entorno())
+        documentos = {"imagenes/A1": {"frase_id": "F1"}, "frases/F1": {"texto": "Hola"}}
+        publicaciones = [{"id": "p2", "red": "x"}, {"id": "p1", "red": "instagram"}]
+        with patch.object(repositorio, "documento", side_effect=documentos.get), \
+                patch.object(repositorio, "listar", return_value=(publicaciones, None)) as listar:
+            detalle = repositorio.detalle("A1")
+        self.assertEqual(detalle["frase"], {"texto": "Hola"})
+        self.assertEqual([p["red"] for p in detalle["publicaciones"]], ["instagram", "x"])
+        listar.assert_called_once_with("imagenes/A1/publicaciones")
+
+    def test_archivo_rechaza_id_o_formato_invalido(self):
+        class Falso:
+            enviado = None
+            repositorio = None
+
+            def enviar(self, datos, codigo=200):
+                self.enviado = (codigo, datos)
+        for imagen_id, formato in (("../x", "4x5"), ("A1", "../x")):
+            with self.subTest(imagen_id=imagen_id, formato=formato):
+                falso = Falso()
+                modulo.Manejador.imagen(falso, imagen_id, formato, False)
+                self.assertEqual(falso.enviado, (404, {"error": "Imagen no encontrada."}))
+
+    def test_rechaza_algoritmo_distinto_de_es256(self):
+        verificador = modulo.VerificadorIAP("/projects/1/locations/r/services/s", "yo@example.com")
+        with patch("google.auth.jwt.decode_header", return_value={"alg": "RS256"}), \
+                self.assertRaisesRegex(PermissionError, modulo.TOKEN_IAP_INVALIDO):
+            verificador.email("a.b.c")
+
+    def test_validar_cambio_estado(self):
+        self.assertEqual(modulo.validar_cambio_estado({"ids": ["a", "a"], "estado": "aprobada"}), (["a"], "aprobada"))
+        for datos in (None, [], {"ids": ["a"]}, {"ids": "a", "estado": "aprobada"}, {"ids": ["../x"], "estado": "aprobada"}):
+            with self.subTest(datos=datos), self.assertRaises(ValueError):
+                modulo.validar_cambio_estado(datos)
+
+
 class ArranqueTests(unittest.TestCase):
     def test_puerto_por_defecto_y_rango(self):
         import argparse
@@ -311,6 +358,31 @@ class ArranqueTests(unittest.TestCase):
         with patch.object(parser, "error", side_effect=SystemExit) as error, self.assertRaises(SystemExit):
             modulo.puerto_de(argparse.Namespace(puerto=70000, nube=False), parser)
         error.assert_called_once()
+
+    def test_main_local_arranca_y_se_detiene(self):
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", dir=modulo.RAIZ, suffix=".env", delete=False) as archivo:
+            archivo.write("\n".join(f"{k}={v}" for k, v in entorno().items()))
+        ruta = Path(archivo.name)
+
+        class ServidorFalso:
+            def __init__(self, direccion, manejador):
+                self.direccion = direccion
+                self.cerrado = False
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                self.cerrado = True
+        try:
+            with patch.object(modulo.sys, "argv", ["servidor.py", "--env", str(ruta), "--puerto", "8123"]), \
+                    patch.object(modulo, "ThreadingHTTPServer", ServidorFalso), patch("builtins.print") as imprimir:
+                modulo.main()
+            imprimir.assert_called_once_with("Explorador disponible en http://127.0.0.1:8123", flush=True)
+            self.assertIsInstance(modulo.Manejador.repositorio, modulo.Repositorio)
+        finally:
+            ruta.unlink()
 
     def test_repositorio_nube_lee_env_del_repo(self):
         import tempfile
