@@ -48,6 +48,13 @@ TIEMPO_CACHE = 600
 ESTADOS_IMAGEN = ("generada", "aprobada", "descartada")
 MAX_CAMBIOS = 500
 MAX_CUERPO = 64 * 1024
+# Archivos estáticos del explorador: ruta pedida -> (archivo en explorador/, Content-Type).
+ESTATICOS_PERMITIDOS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
 OBLIGATORIAS = (
     "GOOGLE_CLOUD_PROJECT_ID",
     "GCS_BUCKET",
@@ -65,7 +72,8 @@ URL_TOKEN_METADATOS = "http://metadata.google.internal/computeMetadata/v1/instan
 URL_LLAVES_IAP = "https://www.gstatic.com/iap/verify/public_key"
 EMISOR_IAP = "https://cloud.google.com/iap"
 CABECERA_JWT_IAP = "X-Goog-IAP-JWT-Assertion"
-AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/[0-9]+/locations/[a-z0-9-]+/services/[a-z0-9-]+$")
+TOKEN_IAP_INVALIDO = "Token de IAP inválido."
+AUDIENCIA_CLOUD_RUN = re.compile(r"^/projects/\d+/locations/[a-z0-9-]+/services/[a-z0-9-]+$")
 
 
 class ErrorExterno(Exception):
@@ -205,18 +213,18 @@ class VerificadorIAP:
         try:
             cabecera = jwt.decode_header(token)
         except ValueError as exc:
-            raise PermissionError("Token de IAP inválido.") from exc
+            raise PermissionError(TOKEN_IAP_INVALIDO) from exc
         if cabecera.get("alg") != "ES256":
-            raise PermissionError("Token de IAP inválido.")
+            raise PermissionError(TOKEN_IAP_INVALIDO)
         llaves = self.llaves()
         if cabecera.get("kid") not in llaves:
             llaves = self.llaves(forzar=True)  # IAP rota sus llaves.
         try:
             datos = self._decodificar(token, llaves)
         except (ValueError, KeyError) as exc:
-            raise PermissionError("Token de IAP inválido.") from exc
+            raise PermissionError(TOKEN_IAP_INVALIDO) from exc
         if datos.get("iss") != EMISOR_IAP:
-            raise PermissionError("Token de IAP inválido.")
+            raise PermissionError(TOKEN_IAP_INVALIDO)
         email = str(datos.get("email") or "").lower()
         if email not in self.emails:
             raise PermissionError("Esta cuenta no tiene acceso al explorador.")
@@ -410,6 +418,20 @@ class Repositorio:
         return self.abrir(f"https://storage.googleapis.com/storage/v1/b/{bucket}/o/{nombre}?alt=media")
 
 
+def validar_cambio_estado(datos) -> tuple[list[str], str]:
+    """Valida el cuerpo de /api/imagenes/estado y devuelve (ids sin repetir, estado); lanza ValueError si no sirve."""
+    ids = datos.get("ids") if isinstance(datos, dict) else None
+    estado = datos.get("estado") if isinstance(datos, dict) else None
+    if estado not in ESTADOS_IMAGEN:
+        raise ValueError("Estado no permitido.")
+    if not isinstance(ids, list) or not ids or len(ids) > MAX_CAMBIOS:
+        raise ValueError(f"Envía entre 1 y {MAX_CAMBIOS} imágenes.")
+    ids = list(dict.fromkeys(ids))
+    if not all(isinstance(i, str) and ID_VALIDO.fullmatch(i) for i in ids):
+        raise ValueError("Hay un ID de imagen inválido.")
+    return ids, estado
+
+
 class Manejador(BaseHTTPRequestHandler):
     repositorio: Repositorio
     verificador: VerificadorIAP | None = None
@@ -495,36 +517,38 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.acceso_permitido():
             return
-        if not self.origen_permitido():
-            self.enviar({"error": "Origen no permitido."}, codigo=403)
-            return
-        if urllib.parse.urlsplit(self.path).path != "/api/imagenes/estado":
-            self.enviar({"error": "Ruta no encontrada."}, codigo=404)
-            return
-        if not self.headers.get("Content-Type", "").startswith("application/json"):
-            self.enviar({"error": "Se esperaba JSON."}, codigo=415)
+        error = self.error_previo_post()
+        if error:
+            self.enviar({"error": error[0]}, codigo=error[1])
             return
         try:
-            longitud = int(self.headers.get("Content-Length", "0"))
+            ids, estado = validar_cambio_estado(json.loads(self.rfile.read(self.longitud_cuerpo())))
+        except ValueError as exc:
+            # JSONDecodeError y UnicodeDecodeError también son ValueError.
+            self.enviar({"error": str(exc) if not isinstance(exc, json.JSONDecodeError) else "Solicitud inválida."}, codigo=400)
+            return
+        self.guardar_estado(ids, estado)
+
+    def longitud_cuerpo(self) -> int:
+        """Content-Length como entero, o -1 si no es un número."""
+        try:
+            return int(self.headers.get("Content-Length", "0"))
         except ValueError:
-            longitud = -1
-        if not 0 < longitud <= MAX_CUERPO:
-            self.enviar({"error": "Solicitud inválida."}, codigo=400)
-            return
-        try:
-            datos = json.loads(self.rfile.read(longitud))
-            ids = datos.get("ids") if isinstance(datos, dict) else None
-            estado = datos.get("estado") if isinstance(datos, dict) else None
-            if estado not in ESTADOS_IMAGEN:
-                raise ValueError("Estado no permitido.")
-            if not isinstance(ids, list) or not ids or len(ids) > MAX_CAMBIOS:
-                raise ValueError(f"Envía entre 1 y {MAX_CAMBIOS} imágenes.")
-            ids = list(dict.fromkeys(ids))
-            if not all(isinstance(i, str) and ID_VALIDO.fullmatch(i) for i in ids):
-                raise ValueError("Hay un ID de imagen inválido.")
-        except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
-            self.enviar({"error": str(exc) if isinstance(exc, ValueError) and not isinstance(exc, json.JSONDecodeError) else "Solicitud inválida."}, codigo=400)
-            return
+            return -1
+
+    def error_previo_post(self) -> tuple[str, int] | None:
+        """Revisa origen, ruta, tipo y tamaño antes de leer el cuerpo; devuelve (mensaje, código) si falla."""
+        if not self.origen_permitido():
+            return "Origen no permitido.", 403
+        if urllib.parse.urlsplit(self.path).path != "/api/imagenes/estado":
+            return "Ruta no encontrada.", 404
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            return "Se esperaba JSON.", 415
+        if not 0 < self.longitud_cuerpo() <= MAX_CUERPO:
+            return "Solicitud inválida.", 400
+        return None
+
+    def guardar_estado(self, ids: list[str], estado: str):
         try:
             resultado = self.repositorio.cambiar_estado(ids, estado)
             self.log_message("Estado '%s' aplicado a %d imagen(es)%s", estado, len(ids), f" por {self.usuario}" if self.usuario else "")
@@ -541,32 +565,63 @@ class Manejador(BaseHTTPRequestHandler):
         if not self.acceso_permitido():
             return
         ruta = urllib.parse.urlsplit(self.path)
-        partes = ruta.path.strip("/").split("/")
         try:
-            if ruta.path in ("/", "/index.html"):
-                self.archivo_estatico("index.html", "text/html; charset=utf-8")
-            elif ruta.path == "/styles.css":
-                self.archivo_estatico("styles.css", "text/css; charset=utf-8")
-            elif ruta.path == "/app.js":
-                self.archivo_estatico("app.js", "text/javascript; charset=utf-8")
-            elif ruta.path == "/api/sesion":
-                self.enviar({"modo": "nube" if self.verificador is not None else "local", "email": self.usuario})
-            elif ruta.path == "/api/catalogo":
-                parametros = urllib.parse.parse_qs(ruta.query)
-                self.enviar(self.repositorio.catalogo(recargar=parametros.get("recargar") == ["1"]))
-            elif len(partes) == 3 and partes[:2] == ["api", "imagenes"] and ID_VALIDO.fullmatch(partes[2]):
-                detalle = self.repositorio.detalle(partes[2])
-                self.enviar(detalle if detalle else {"error": "Imagen no encontrada."}, codigo=200 if detalle else 404)
-            elif len(partes) == 5 and partes[:2] == ["api", "imagenes"] and partes[3] == "archivos" and ID_VALIDO.fullmatch(partes[2]) and FORMATO_VALIDO.fullmatch(partes[4]):
-                parametros = urllib.parse.parse_qs(ruta.query)
-                self.imagen(partes[2], partes[4], descargar=parametros.get("descargar") == ["1"])
-            else:
-                self.enviar({"error": "Ruta no encontrada."}, codigo=404)
+            self.responder_get(ruta)
         except ErrorExterno as exc:
             self.enviar({"error": str(exc)}, codigo=502)
-        except (OSError, json.JSONDecodeError, KeyError, ValueError) as exc:
+        except (OSError, KeyError, ValueError) as exc:
+            # JSONDecodeError es ValueError.
             self.log_message("Error interno: %s", exc)
             self.enviar({"error": "No se pudieron cargar los datos. Revisa la consola del servidor."}, codigo=500)
+
+    def responder_get(self, ruta: urllib.parse.SplitResult):
+        if ruta.path in ESTATICOS_PERMITIDOS:
+            self.archivo_estatico(*ESTATICOS_PERMITIDOS[ruta.path])
+        elif ruta.path == "/api/sesion":
+            self.enviar({"modo": "nube" if self.verificador is not None else "local", "email": self.usuario})
+        elif ruta.path == "/api/catalogo":
+            parametros = urllib.parse.parse_qs(ruta.query)
+            self.enviar(self.repositorio.catalogo(recargar=parametros.get("recargar") == ["1"]))
+        else:
+            self.responder_imagen(ruta)
+
+    def responder_imagen(self, ruta: urllib.parse.SplitResult):
+        """/api/imagenes/<id> (detalle) y /api/imagenes/<id>/archivos/<formato> (archivo)."""
+        partes = ruta.path.strip("/").split("/")
+        es_imagen = len(partes) in (3, 5) and partes[:2] == ["api", "imagenes"] and ID_VALIDO.fullmatch(partes[2])
+        if es_imagen and len(partes) == 3:
+            detalle = self.repositorio.detalle(partes[2])
+            self.enviar(detalle if detalle else {"error": "Imagen no encontrada."}, codigo=200 if detalle else 404)
+        elif es_imagen and partes[3] == "archivos" and FORMATO_VALIDO.fullmatch(partes[4]):
+            parametros = urllib.parse.parse_qs(ruta.query)
+            self.imagen(partes[2], partes[4], descargar=parametros.get("descargar") == ["1"])
+        else:
+            self.enviar({"error": "Ruta no encontrada."}, codigo=404)
+
+
+def puerto_de(argumentos, parser) -> int:
+    """Puerto pedido, o el de por defecto (local: 8765; nube: $PORT o 8080)."""
+    puerto = argumentos.puerto
+    if puerto is None:
+        puerto = int(os.environ.get("PORT", "8080")) if argumentos.nube else 8765
+    if not 1 <= puerto <= 65535:
+        parser.error("El puerto debe estar entre 1 y 65535.")
+    return puerto
+
+
+def repositorio_nube(ruta_pedida: Path | None) -> "Repositorio":
+    """Lee la configuración de Cloud Run, prepara el verificador de IAP y devuelve el repositorio."""
+    ruta_env = ruta_segura(ruta_pedida or Path(os.environ.get("EXPLORADOR_ENV_ARCHIVO") or ENV_NUBE_PREDETERMINADO))
+    if (ruta_pedida or os.environ.get("EXPLORADOR_ENV_ARCHIVO")) and not ruta_env.is_file():
+        raise ValueError(f"No se encontró {ruta_env}.")
+    config = leer_config_nube(ruta_env)
+    print(f"Configuración: {ruta_env if ruta_env.is_file() else 'variables de entorno'}", flush=True)
+    repositorio = Repositorio(config, nube=True)
+    Manejador.verificador = VerificadorIAP(
+        config.get("EXPLORADOR_IAP_AUDIENCIA", ""),
+        config.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
+    )
+    return repositorio
 
 
 def main():
@@ -576,22 +631,10 @@ def main():
     parser.add_argument("--puerto", type=int, default=None, help="Puerto (local: 8765; nube: $PORT o 8080)")
     parser.add_argument("--nube", action="store_true", help="Modo Cloud Run: variables de entorno, 0.0.0.0 y verificación de IAP")
     argumentos = parser.parse_args()
-    if argumentos.puerto is None:
-        argumentos.puerto = int(os.environ.get("PORT", "8080")) if argumentos.nube else 8765
-    if not 1 <= argumentos.puerto <= 65535:
-        parser.error("El puerto debe estar entre 1 y 65535.")
+    argumentos.puerto = puerto_de(argumentos, parser)
     try:
         if argumentos.nube:
-            ruta_env = ruta_segura(argumentos.env or Path(os.environ.get("EXPLORADOR_ENV_ARCHIVO") or ENV_NUBE_PREDETERMINADO))
-            if (argumentos.env or os.environ.get("EXPLORADOR_ENV_ARCHIVO")) and not ruta_env.is_file():
-                raise ValueError(f"No se encontró {ruta_env}.")
-            config = leer_config_nube(ruta_env)
-            print(f"Configuración: {ruta_env if ruta_env.is_file() else 'variables de entorno'}", flush=True)
-            repositorio = Repositorio(config, nube=True)
-            Manejador.verificador = VerificadorIAP(
-                config.get("EXPLORADOR_IAP_AUDIENCIA", ""),
-                config.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
-            )
+            repositorio = repositorio_nube(argumentos.env)
         else:
             repositorio = Repositorio(leer_env(ruta_segura(argumentos.env or RAIZ / ".env")))
     except ValueError as exc:
