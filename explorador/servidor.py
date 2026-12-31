@@ -83,6 +83,19 @@ def leer_archivo_env(ruta: Path) -> dict[str, str]:
     return valores
 
 
+def ruta_segura(ruta: Path) -> Path:
+    """Devuelve la ruta resuelta del .env solo si queda dentro del repo o de /secretos/.
+
+    Evita leer archivos arbitrarios del sistema con --env o EXPLORADOR_ENV_ARCHIVO.
+    """
+    resuelta = Path(os.path.realpath(ruta))
+    for base in (RAIZ, ENV_NUBE_PREDETERMINADO.parent):
+        base_texto = os.path.realpath(base)
+        if str(resuelta).startswith(base_texto.rstrip(os.sep) + os.sep):
+            return resuelta
+    raise ValueError(f"La ruta del .env debe estar dentro de {RAIZ} o de {ENV_NUBE_PREDETERMINADO.parent}: {ruta}")
+
+
 def leer_env(ruta: Path) -> dict[str, str]:
     if not ruta.is_file():
         raise ValueError(f"No se encontró {ruta}. Crea el archivo a partir de .env.example.")
@@ -569,7 +582,7 @@ def main():
         parser.error("El puerto debe estar entre 1 y 65535.")
     try:
         if argumentos.nube:
-            ruta_env = argumentos.env or Path(os.environ.get("EXPLORADOR_ENV_ARCHIVO") or ENV_NUBE_PREDETERMINADO)
+            ruta_env = ruta_segura(argumentos.env or Path(os.environ.get("EXPLORADOR_ENV_ARCHIVO") or ENV_NUBE_PREDETERMINADO))
             if (argumentos.env or os.environ.get("EXPLORADOR_ENV_ARCHIVO")) and not ruta_env.is_file():
                 raise ValueError(f"No se encontró {ruta_env}.")
             config = leer_config_nube(ruta_env)
@@ -580,7 +593,7 @@ def main():
                 config.get("EXPLORADOR_EMAILS_PERMITIDOS", ""),
             )
         else:
-            repositorio = Repositorio(leer_env(argumentos.env or RAIZ / ".env"))
+            repositorio = Repositorio(leer_env(ruta_segura(argumentos.env or RAIZ / ".env")))
     except ValueError as exc:
         parser.error(str(exc))
     Manejador.repositorio = repositorio
