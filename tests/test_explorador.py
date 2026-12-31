@@ -164,8 +164,9 @@ class VerificadorIAPTests(unittest.TestCase):
         ajena = ec.generate_private_key(ec.SECP256R1()).private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
         self.firmante = crypt.ES256Signer.from_string(ajena, key_id="llave1")
+        token = self.token()
         with self.assertRaises(PermissionError):
-            self.verificador.email(self.token())
+            self.verificador.email(token)
 
     def test_exige_audiencia_y_lista_blanca(self):
         with self.assertRaises(ValueError):
