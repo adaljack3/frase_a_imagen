@@ -1,0 +1,200 @@
+"""Comprobaciones del lector REST y de los límites del proxy de imágenes."""
+
+import importlib.util
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+RUTA = Path(__file__).resolve().parents[1] / "explorador" / "servidor.py"
+ESPECIFICACION = importlib.util.spec_from_file_location("servidor_explorador", RUTA)
+modulo = importlib.util.module_from_spec(ESPECIFICACION)
+ESPECIFICACION.loader.exec_module(modulo)
+
+
+def entorno():
+    return {
+        "GOOGLE_CLOUD_PROJECT_ID": "proyecto-prueba",
+        "GCS_BUCKET": "bucket-prueba",
+        "GCS_PREFIJO_IMAGENES": "imagenes/",
+        "FIRESTORE_DATABASE": "(default)",
+        "FIRESTORE_COLECCION_FRASES": "frases",
+        "FIRESTORE_COLECCION_IMAGENES": "imagenes",
+        "FIRESTORE_SUBCOLECCION_PUBLICACIONES": "publicaciones",
+    }
+
+
+class ExploradorTests(unittest.TestCase):
+    def test_convierte_tipos_anidados_de_firestore(self):
+        documento = {
+            "name": "projects/p/databases/(default)/documents/imagenes/ABC123",
+            "fields": {
+                "imagen_id": {"stringValue": "ABC123"},
+                "creada": {"timestampValue": "2026-11-20T12:00:00Z"},
+                "prueba": {"booleanValue": True},
+                "variantes": {"mapValue": {"fields": {
+                    "4x5": {"mapValue": {"fields": {
+                        "ancho": {"integerValue": "1080"},
+                        "bytes": {"integerValue": "325000"},
+                    }}},
+                }}},
+                "redes": {"arrayValue": {"values": [{"stringValue": "instagram"}]}},
+            },
+        }
+        datos = modulo.convertir_documento(documento)
+        self.assertEqual(datos["id"], "ABC123")
+        self.assertEqual(datos["variantes"]["4x5"]["ancho"], 1080)
+        self.assertEqual(datos["redes"], ["instagram"])
+        self.assertTrue(datos["prueba"])
+        self.assertEqual(datos["creada"], "2026-11-20T12:00:00Z")
+
+    def test_proxy_acepta_solo_archivo_de_imagen_en_bucket_configurado(self):
+        repo = modulo.Repositorio(entorno())
+        imagen = {
+            "imagen_id": "ABC123",
+            "variantes": {"4x5": {
+                "uri": "gs://bucket-prueba/imagenes/ABC123/4x5_1080x1350.jpg",
+                "mime": "image/jpeg",
+            }},
+        }
+        self.assertEqual(repo.uri_archivo(imagen, "4x5"),
+                         ("imagenes/ABC123/4x5_1080x1350.jpg", "image/jpeg"))
+        for uri in (
+            "gs://otro-bucket/imagenes/ABC123/4x5_1080x1350.jpg",
+            "gs://bucket-prueba/imagenes/OTRA/4x5_1080x1350.jpg",
+            "https://bucket-prueba/imagenes/ABC123/4x5_1080x1350.jpg",
+        ):
+            imagen["variantes"]["4x5"]["uri"] = uri
+            with self.subTest(uri=uri), self.assertRaises(ValueError):
+                repo.uri_archivo(imagen, "4x5")
+
+    def test_catalogo_enlaza_frases_ordena_y_usa_cache(self):
+        repo = modulo.Repositorio(entorno())
+        imagenes = [
+            {"id": "A", "imagen_id": "A", "frase_id": "F", "creada": "2026-11-19T00:00:00Z"},
+            {"id": "B", "imagen_id": "B", "frase_id": "F", "creada": "2026-11-20T00:00:00Z"},
+        ]
+        frases = [{"id": "F", "frase_id": "F", "texto": "Una frase"}]
+        def listar(ruta):
+            return (imagenes, False) if ruta == "imagenes" else (frases, False)
+        with patch.object(repo, "listar", side_effect=listar) as lector:
+            primero = repo.catalogo()
+            segundo = repo.catalogo()
+        self.assertIs(primero, segundo)
+        self.assertEqual(lector.call_count, 2)
+        self.assertEqual([imagen["id"] for imagen in primero["imagenes"]], ["B", "A"])
+        self.assertEqual(primero["imagenes"][0]["frase"]["texto"], "Una frase")
+
+
+    def test_config_nube_combina_env_montado_y_variables(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as carpeta:
+            ruta = Path(carpeta) / ".env"
+            lineas = [f"{k}={v}" for k, v in entorno().items()]
+            lineas += ["EXPLORADOR_EMAILS_PERMITIDOS=viejo@example.com", "EXPLORADOR_EMAILS_PERMITIDOS=yo@example.com",
+                       "IAP_OAUTH_CLIENT_SECRET=secreto"]
+            ruta.write_text("\ufeff" + "\r\n".join(lineas) + "\r\n", encoding="utf-8")
+            valores = modulo.leer_config_nube(ruta, {"EXPLORADOR_IAP_AUDIENCIA": "/projects/1/locations/r/services/s", "GCS_BUCKET": ""})
+        self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")
+        self.assertEqual(valores["EXPLORADOR_EMAILS_PERMITIDOS"], "yo@example.com")
+        self.assertEqual(valores["EXPLORADOR_IAP_AUDIENCIA"], "/projects/1/locations/r/services/s")
+        sin_archivo = modulo.leer_config_nube(Path("/no/existe/.env"), entorno())
+        self.assertEqual(sin_archivo["GCS_BUCKET"], "bucket-prueba")
+
+    def test_lee_config_de_variables_de_entorno(self):
+        valores = modulo.leer_entorno_proceso({**entorno(), "OTRA": "x"})
+        self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")
+        self.assertNotIn("OTRA", valores)
+        with self.assertRaises(ValueError):
+            modulo.leer_entorno_proceso({})
+
+
+try:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from google.auth import crypt, jwt
+except ImportError:  # google-auth y cryptography solo hacen falta en modo nube.
+    jwt = None
+
+
+@unittest.skipIf(jwt is None, "requiere google-auth y cryptography (requirements-nube.txt)")
+class VerificadorIAPTests(unittest.TestCase):
+    AUDIENCIA = "/projects/123456/locations/us-central1/services/explorador"
+
+    def setUp(self):
+        privada = ec.generate_private_key(ec.SECP256R1())
+        pem_privada = privada.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        pem_publica = privada.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        self.firmante = crypt.ES256Signer.from_string(pem_privada, key_id="llave1")
+        self.verificador = modulo.VerificadorIAP(self.AUDIENCIA, "Yo@Example.com, otra@example.com")
+        self.verificador._llaves = {"llave1": pem_publica.decode()}
+        self.verificador._llaves_hasta = time.monotonic() + 3600
+
+    def token(self, **cambios):
+        ahora = int(time.time())
+        datos = {"iss": modulo.EMISOR_IAP, "aud": self.AUDIENCIA, "email": "yo@example.com",
+                 "sub": "accounts.google.com:1", "iat": ahora, "exp": ahora + 600, **cambios}
+        return jwt.encode(self.firmante, datos).decode()
+
+    def test_acepta_token_valido_de_email_permitido(self):
+        self.assertEqual(self.verificador.email(self.token()), "yo@example.com")
+
+    def test_rechaza_tokens_invalidos(self):
+        casos = {
+            "vacío": "",
+            "basura": "abc.def.ghi",
+            "otro email": self.token(email="intruso@example.com"),
+            "otra audiencia": self.token(aud="/projects/1/locations/us-central1/services/otro"),
+            "otro emisor": self.token(iss="https://accounts.google.com"),
+            "vencido": self.token(iat=int(time.time()) - 3600, exp=int(time.time()) - 1800),
+        }
+        for nombre, token in casos.items():
+            with self.subTest(nombre), self.assertRaises(PermissionError):
+                self.verificador.email(token)
+
+    def test_rechaza_firma_de_otra_llave(self):
+        ajena = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        self.firmante = crypt.ES256Signer.from_string(ajena, key_id="llave1")
+        with self.assertRaises(PermissionError):
+            self.verificador.email(self.token())
+
+    def test_exige_audiencia_y_lista_blanca(self):
+        with self.assertRaises(ValueError):
+            modulo.VerificadorIAP("", "yo@example.com")
+        with self.assertRaises(ValueError):
+            modulo.VerificadorIAP(self.AUDIENCIA, " , ")
+
+
+class SesionTests(unittest.TestCase):
+    def consultar(self, verificador):
+        import http.client
+        import threading
+        modulo.Manejador.repositorio = modulo.Repositorio(entorno())
+        modulo.Manejador.verificador = verificador
+        servidor = modulo.ThreadingHTTPServer(("127.0.0.1", 0), modulo.Manejador)
+        hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
+        hilo.start()
+        try:
+            conexion = http.client.HTTPConnection("127.0.0.1", servidor.server_address[1], timeout=5)
+            conexion.request("GET", "/api/sesion", headers={"Host": "localhost", "X-Goog-IAP-JWT-Assertion": "t"})
+            respuesta = conexion.getresponse()
+            import json
+            return respuesta.status, json.loads(respuesta.read())
+        finally:
+            servidor.shutdown()
+            servidor.server_close()
+            modulo.Manejador.verificador = None
+
+    def test_sesion_local_y_nube(self):
+        self.assertEqual(self.consultar(None), (200, {"modo": "local", "email": ""}))
+
+        class Verificador:
+            def email(self, token):
+                return "yo@example.com"
+        self.assertEqual(self.consultar(Verificador()), (200, {"modo": "nube", "email": "yo@example.com"}))
+
+
+if __name__ == "__main__":
+    unittest.main()

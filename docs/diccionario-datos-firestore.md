@@ -59,7 +59,7 @@ ID del documento: `imagen_id`.
 | `frase_id` | string | Sí | Frase que representa (referencia a `frases`). | `a1b2c3d4e5f6` |
 | `bucket` | string | Sí | Bucket donde está la imagen. | `publicaredes-media` |
 | `ruta_bucket` | string | Sí | Carpeta completa de la imagen en el bucket; ahí están la maestra y todas las variantes. | `gs://publicaredes-media/imagenes/01JCXK8Z5Q3T7V9M2N4P6R8S0A/` |
-| `estado` | string | Sí | `generada`, `aprobada` o `descartada`. Solo las `aprobada` se publican. | `aprobada` |
+| `estado` | string | Sí | `generada`, `aprobada` o `descartada`. Solo las `aprobada` se publican. El explorador aprueba o regresa a la vez todas las imágenes con el mismo `frase_id`. | `aprobada` |
 | `generador` | map | Sí | Cómo se generó. | |
 | `generador.modelo` | string | Sí | Modelo usado. | `gemini-...` |
 | `generador.prompt` | string | Sí | Instrucción enviada al modelo. | `Fondo minimalista...` |
@@ -72,6 +72,7 @@ ID del documento: `imagen_id`.
 | `variantes.{formato}.alto` | integer | Sí | Alto en px. | `1350` |
 | `variantes.{formato}.bytes` | integer | No | Tamaño del archivo. | `312000` |
 | `variantes.{formato}.mime` | string | No | Tipo de archivo. | `image/jpeg` |
+| `variantes.{formato}.ajuste` | string | No | Cómo se sacó de la maestra. Si falta, es `recorte` (recorte centrado de `subir_imagen.py`). `fondo_desenfocado`: imagen completa sobre un fondo desenfocado de sí misma, sin perder texto (`completar_variantes.py`). | `fondo_desenfocado` |
 | `redes_pendientes` | array<string> | Sí | Redes donde aún falta publicar. Se quita la red al publicar. | `["tiktok", "youtube"]` |
 | `redes_publicadas` | array<string> | Sí | Redes donde ya se publicó. | `["instagram"]` |
 | `fechas_publicacion` | map<string, map> | Sí | Resumen por red de cuándo se programó y cuándo se publicó. Vacío `{}` al crear la imagen. | ver abajo |

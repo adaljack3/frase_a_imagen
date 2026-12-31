@@ -18,8 +18,11 @@ Según la tarea, lee estos archivos completos y sigue sus pasos como si fueran i
 | Bucket, nombres de archivo y variantes | `docs/almacenamiento-imagenes.md` |
 | Campos de Firestore (`frases`, `imagenes`, `publicaciones`, `config`) | `docs/diccionario-datos-firestore.md` |
 | Diagrama del flujo completo (frase → generador → bucket → Firestore → limpieza) | `docs/flujo.md` |
+| Desplegar el explorador en Cloud Run con acceso solo por IAP | `docs/despliegue-cloud-run.md` |
 
 Si el usuario no dice qué generador usar, pregúntale o usa ChatGPT: entrega 4:5 vertical por defecto, que sirve directo para Facebook, Threads, LinkedIn e Instagram.
+
+**Lotes de varias imágenes:** alterna de plataforma en cada imagen nueva (una en ChatGPT, la siguiente en Gemini) y abre un chat nuevo para cada una, porque en el mismo chat las imágenes salen muy parecidas. Solo reutiliza el mismo chat y la misma plataforma para redimensionar una imagen ya generada. No pongas el autor en el prompt; el autor solo va en Firestore.
 
 **Si un generador ya no deja crear imágenes** (aviso de límite, respuesta sin imagen o más de 2 minutos generando), cambia al otro: de Gemini a ChatGPT o de ChatGPT a Gemini. Usa la misma frase y el mismo prompt, ajusta el `generador` en `config.json` y avísale al usuario del cambio. Haz un solo reintento antes de cambiar. Si los dos están agotados, detente y avisa.
 
@@ -47,6 +50,6 @@ Las skills están escritas para Claude Code. Las equivalencias son:
 - **Antes de escribir en Firestore**, relee `docs/diccionario-datos-firestore.md`, porque el esquema puede haber cambiado. Marca las pruebas con `"prueba": true`.
 - **Acciones que no se deshacen:** pide confirmación antes de borrar el historial o la memoria de Gemini o ChatGPT, objetos del bucket o documentos de Firestore. "Limpiar la memoria" entre imágenes significa abrir un **chat nuevo**, no borrar nada.
 - **Revisa el texto** de cada imagen generada; los generadores a veces escriben mal alguna palabra. No marques `convertida_a_imagen` en los archivos de frases salvo que el usuario lo pida.
-- **Git:** trabaja en la rama que te indiquen; no subas a `main` ni crees PR sin que el usuario lo pida. Varios agentes pueden compartir esta carpeta: no cambies de rama ni descartes cambios ajenos sin confirmar.
+- **Git:** el proyecto tiene solo dos desarrolladores, así que no se usan pull requests: los cambios se suben como commits directos a `main` (ver `CLAUDE.md`). No crees PR salvo que el usuario lo pida. Varios agentes pueden compartir esta carpeta: no cambies de rama ni descartes cambios ajenos sin confirmar.
 - **Diagrama del flujo:** si cambias cualquier paso del flujo (generador, cambio por límite, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, verificación, borrado local o cierre de pestañas), actualiza `docs/flujo.md` en el mismo commit o PR, incluida su línea "Última revisión". Un cambio en una skill, en `subir_imagen.py` o en `docs/` que altere el flujo no está terminado hasta que el diagrama lo refleje.
 - **Idioma:** documentación, mensajes de commit y respuestas al usuario, en español.

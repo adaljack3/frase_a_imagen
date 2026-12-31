@@ -50,11 +50,13 @@ Elige una con `convertida_a_imagen: no` que no se haya usado en esta sesión, sa
 1. `tabs_context_mcp` y luego abre una pestaña nueva (o reutiliza la tuya) con `https://gemini.google.com/images`. Cada imagen va en un **chat nuevo**, así Gemini no arrastra el contexto de la anterior. Eso es lo que el usuario llama "limpiar la memoria". No borres el historial ni la memoria guardada de la cuenta sin que lo pida explícitamente, porque no se puede deshacer.
 2. Haz clic en "Describe your image", escribe el prompt y presiona Enter. El prompt que mejor resultado dio:
 
-   > Crea una imagen que represente la frase: "<frase>" El autor de la frase es <autor>.
+   > Crea una imagen que represente la frase: "<frase>"
 
-   Con este prompt Gemini decide el estilo y suele poner la frase y el autor como texto. Si el usuario quiere el texto sí o sí, usa:
+   No incluyas el autor en el prompt (regla del usuario, 2026-11-16: con el autor los generadores repiten escenas parecidas, como la cima de una montaña). El autor solo va en Firestore.
 
-   > Crea una imagen inspiradora que muestre escrita, de forma clara y legible, la frase: "<frase>" y debajo el autor: "— <autor>". El texto debe estar en español y sin errores de ortografía.
+   Con este prompt Gemini decide el estilo y suele poner la frase como texto. A veces la parafrasea; si pasa, regenera en un chat nuevo agregando "Escribe la frase exactamente así, sin cambiar ninguna palabra." Si el usuario quiere el texto sí o sí, usa:
+
+   > Crea una imagen inspiradora que muestre escrita, de forma clara y legible, la frase: "<frase>". El texto debe estar en español y sin errores de ortografía.
 
 3. Espera unos 20 segundos (el título de la pestaña cambia al terminar), baja la página y toma una captura para revisar el texto. Gemini a veces escribe mal palabras sueltas (por ejemplo "ÉRCASO"). Si hay un error, díselo al usuario y pregúntale si quiere regenerar la imagen.
 4. Proporción: por defecto sale horizontal (2752 x 1536). El menú "Aspect ratio" solo tiene 1:1, 9:16, 3:4, 4:3 y 16:9, no 4:5. Si la imagen es para el feed o las historias, elige 9:16 o 3:4 antes de enviar el prompt.
@@ -98,6 +100,17 @@ Al terminar, también si el flujo falló a medias, cierra con `tabs_close_mcp` c
 ### 6. Contarle al usuario
 
 Adjunta la captura de la imagen y explica en pocas líneas: la frase, el prompt, qué dibujó Gemini (y si el texto tiene faltas), la carpeta del bucket, los IDs de Firestore y cualquier cosa que no se haya podido hacer. No cambies `convertida_a_imagen` en el archivo de frases salvo que el usuario lo pida.
+
+## Completar variantes de imágenes aprobadas
+
+Cuando una frase aprobada no tiene algún formato (por ejemplo `1x1`) y recortar cortaría el texto, desde la raíz del repo:
+
+```bash
+python -I .claude/skills/frase-a-imagen-gemini/scripts/completar_variantes.py --formatos 1x1 --simular
+python -I .claude/skills/frase-a-imagen-gemini/scripts/completar_variantes.py --formatos 1x1
+```
+
+Por cada frase con imágenes `aprobada` sin ese formato, toma la aprobada de proporción más cercana (evita las de prueba), pone la imagen completa sobre un fondo desenfocado de ella misma, sube `{formato}_{ancho}x{alto}.jpg` a su carpeta y escribe `variantes.{formato}` con `ajuste: fondo_desenfocado`. Verifica el tamaño en el bucket.
 
 ## Problemas conocidos
 

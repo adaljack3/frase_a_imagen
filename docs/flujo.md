@@ -5,6 +5,7 @@ Cómo se convierte una frase en una imagen publicada: desde el archivo de frases
 > **Regla:** si cambia cualquier paso del flujo (generador, prompt, proporciones, variantes, bucket, colecciones o campos de Firestore, borrado local, cierre de pestañas, etc.), **actualiza este diagrama en el mismo cambio**. Ver [Mantener el diagrama al día](#mantener-el-diagrama-al-día).
 
 Última revisión: 2026-11-16, navegador según el agente: Claude in Chrome con Claude Code, plugin de ChatGPT con Codex.
+Última revisión: 2026-11-22 (el explorador corre local o en Cloud Run con acceso solo por IAP; en la nube lee el mismo `.env` desde Secret Manager; ver `docs/despliegue-cloud-run.md`).
 
 ## Vista general
 
@@ -66,7 +67,9 @@ flowchart TD
     P8 --> T
     P9 --> T
     STOP --> T
-    T["Cerrar las pestañas que se abrieron<br/>con Claude in Chrome o el plugin de ChatGPT<br/>y confirmar que el grupo desapareció<br/>también si el flujo falló"] --> U([Contar al usuario: frase, prompt, captura,<br/>carpeta del bucket, IDs de Firestore y cambios de generador])
+    T[Cerrar pestañas propias con tabs_close_mcp<br/>y confirmar que el grupo desapareció<br/>también si el flujo falló] --> U([Contar al usuario: frase, prompt, captura,<br/>carpeta del bucket, IDs de Firestore y cambios de generador])
+    U --> AP[Revisión en el explorador<br/>local o en Cloud Run con login de Google vía IAP<br/>en la nube el .env viene de Secret Manager<br/>Aprobar o regresar una imagen cambia el estado<br/>de todas las versiones con el mismo frase_id]
+    AP --> CV[[completar_variantes.py --formatos 1x1<br/>por frase aprobada sin ese formato: imagen completa<br/>sobre fondo desenfocado · sube al bucket<br/>y escribe variantes.formato con ajuste fondo_desenfocado]]
 ```
 
 ## Proporción y variantes por red
@@ -97,6 +100,7 @@ flowchart LR
     GM34 --> V45
     CG9 --> V916
     CG1 --> V11
+    CG --> |fondo desenfocado<br/>completar_variantes.py| V11
     GM169 --> V169
 
     V34 --> IG[Instagram]

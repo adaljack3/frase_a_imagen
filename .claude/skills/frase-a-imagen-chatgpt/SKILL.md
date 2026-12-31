@@ -40,9 +40,11 @@ Igual que en `frase-a-imagen-gemini`: busca en `FRASES_DIR` un bloque con `conve
 1. `tabs_context_mcp` y luego abre `https://chatgpt.com/`. Cada imagen va en un **chat nuevo** (botón "Chat nuevo" o la URL raíz), para que no arrastre el contexto. No borres el historial ni la memoria de ChatGPT sin que el usuario lo pida explícitamente.
 2. Haz clic en "Preguntar a ChatGPT", escribe el prompt y presiona Enter:
 
-   > Crea una imagen que represente la frase: "<frase>" El autor de la frase es <autor>.
+   > Crea una imagen que represente la frase: "<frase>"
 
-   Con este prompt ChatGPT pone la frase y el autor como texto destacado sobre una ilustración.
+   No incluyas el autor en el prompt (regla del usuario, 2026-11-16: con el autor los generadores repiten escenas parecidas, como la cima de una montaña). El autor solo va en Firestore.
+
+   Con este prompt ChatGPT pone la frase como texto destacado sobre una ilustración.
 
    Para otra proporción desde el inicio, escríbela en el prompt ("Crea una imagen vertical en formato 9:16 que represente…"). Según la ayuda oficial de OpenAI, ChatGPT acepta cualquier proporción escrita así. En la web del usuario no hay selector antes de generar, solo Redimensionar después.
 3. La generación tarda **~40 segundos** (primero muestra "Thinking"). Espera en tramos de 10 s y toma una captura hasta que aparezca la imagen. Revisa que el texto no tenga faltas.
