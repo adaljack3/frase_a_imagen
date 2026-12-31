@@ -102,6 +102,13 @@ class ExploradorTests(unittest.TestCase):
         sin_archivo = modulo.leer_config_nube(Path("/no/existe/.env"), entorno())
         self.assertEqual(sin_archivo["GCS_BUCKET"], "bucket-prueba")
 
+    def test_ruta_segura_solo_acepta_repo_y_secretos(self):
+        self.assertEqual(modulo.ruta_segura(modulo.RAIZ / ".env"), modulo.RAIZ / ".env")
+        self.assertEqual(modulo.ruta_segura(Path("/secretos/.env")), Path("/secretos/.env"))
+        for ruta in ("/etc/passwd", f"{modulo.RAIZ}/../otro/.env", "/secretosX/.env", f"{modulo.RAIZ}X/.env"):
+            with self.subTest(ruta=ruta), self.assertRaises(ValueError):
+                modulo.ruta_segura(Path(ruta))
+
     def test_lee_config_de_variables_de_entorno(self):
         valores = modulo.leer_entorno_proceso({**entorno(), "OTRA": "x"})
         self.assertEqual(valores["GCS_BUCKET"], "bucket-prueba")

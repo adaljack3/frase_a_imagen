@@ -1,0 +1,4 @@
+# Solo para el modo nube (Cloud Run): verificar el JWT de Identity-Aware Proxy.
+# El modo local del explorador no necesita paquetes adicionales.
+google-auth==2.38.0
+cryptography==44.0.0
