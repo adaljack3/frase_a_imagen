@@ -76,7 +76,7 @@
           <span class="status-hint">Toca el círculo de una imagen para seleccionarla · Mayús + clic elige un rango</span>
         </div>
 
-        <div class="results-line"><p id="resultados" role="status" aria-live="polite">Cargando catálogo…</p><button id="limpiar" class="text-button" type="button" hidden>Limpiar filtros</button></div>
+        <div class="results-line"><output id="resultados" aria-live="polite">Cargando catálogo…</output><button id="limpiar" class="text-button" type="button" hidden>Limpiar filtros</button></div>
         <div id="aviso" class="notice" role="alert" hidden></div>
         <div id="galeria" class="gallery" aria-live="polite"></div>
         <div id="vacio" class="empty-state" hidden>
@@ -89,15 +89,15 @@
       </section>
     </main>
 
-    <div class="selection-bar" id="barra-seleccion" role="region" aria-label="Acciones de selección" hidden>
+    <section class="selection-bar" id="barra-seleccion" aria-label="Acciones de selección" hidden>
       <button class="icon-button" id="seleccion-cancelar" type="button" aria-label="Quitar selección" title="Quitar selección (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
       <strong id="seleccion-conteo">0 seleccionadas</strong>
       <button class="text-button" id="seleccion-todas" type="button">Seleccionar todas</button>
       <span class="selection-spacer"></span>
       <button class="secondary-button" id="seleccion-generada" type="button">Regresar a generada</button>
       <button class="approve-button" id="seleccion-aprobar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>Aprobar</button>
-    </div>
-    <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-texto"></span><button class="text-button" id="toast-deshacer" type="button" hidden>Deshacer</button></div>
+    </section>
+    <output class="toast" id="toast" aria-live="polite" hidden><span id="toast-texto"></span><button class="text-button" id="toast-deshacer" type="button" hidden>Deshacer</button></output>
 
     <footer class="site-footer"><span>Frase a imagen</span><span>Archivo privado en tu equipo</span></footer>
   </div>

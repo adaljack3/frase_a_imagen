@@ -76,7 +76,7 @@ a { color: #c6b5ff; }
 .select-wrap select:hover { border-color: #65718a; }
 .order-select select { background: #171f2c; }
 .results-line { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.results-line p { margin: 0; color: #95a0b1; font-size: .88rem; }
+.results-line output { margin: 0; color: #95a0b1; font-size: .88rem; }
 .text-button { background: none; color: #bda7ff; border: 0; font-size: .84rem; padding: 6px 0; }
 .text-button:hover { text-decoration: underline; }
 .notice { margin: 0 0 20px; padding: 15px 18px; background: #48372a; color: #ffdbb8; border: 1px solid #845938; border-radius: 11px; line-height: 1.45; }
